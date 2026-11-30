@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Country Pool POS — Sistema Web v18</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  @media print {
+    body * { visibility: hidden !important; }
+    #modal-ticket, #modal-ticket #ticket-contenido {
+      visibility: visible !important;
+      position: fixed !important;
+      left: 0 !important;
+      top: 0 !important;
+      width: 100% !important;
+      background: #fff !important;
+      color: #000 !important;
+      box-shadow: none !important;
+      border: none !important;
+      padding: 6px !important;
+      margin: 0 !important;
+    }
+    #modal-ticket button { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- PANTALLA DE LOGIN POR PIN -->
+<div id="login-screen">
+  <div class="login-box">
+    <div style="font-size: 34px;">🎱</div>
+    <h2 style="color: var(--gold-hi); margin-top: 4px;">Country Pool</h2>
+    <p style="font-size: 11px; color: var(--muted); font-weight: 700; letter-spacing: 1px;">BAR & BILLAR · POS WEB v18</p>
+    <p style="margin-top: 14px; font-size: 12px; font-weight: 700; color: var(--muted);">INGRESA TU PIN</p>
+    <div class="pin-dots" id="pin-display">· · · ·</div>
+    <div id="login-msg" style="color: var(--danger); font-size: 12px; font-weight: 700; min-height: 18px;"></div>
+    <div class="numpad">
+      <button type="button" onclick="pinKey('1')">1</button>
+      <button type="button" onclick="pinKey('2')">2</button>
+      <button type="button" onclick="pinKey('3')">3</button>
+      <button type="button" onclick="pinKey('4')">4</button>
+      <button type="button" onclick="pinKey('5')">5</button>
+      <button type="button" onclick="pinKey('6')">6</button>
+      <button type="button" onclick="pinKey('7')">7</button>
+      <button type="button" onclick="pinKey('8')">8</button>
+      <button type="button" onclick="pinKey('9')">9</button>
+      <button type="button" onclick="pinDel()">⌫</button>
+      <button type="button" onclick="pinKey('0')">0</button>
+      <button type="button" class="btn-enter" onclick="pinLogin()">Entrar</button>
+    </div>
+    <p style="margin-top: 14px; font-size: 11px; color: var(--muted);">Ingresa tu PIN personal asignado</p>
+  </div>
+</div>
+
+<!-- BARRA SUPERIOR -->
+<header>
+  <div class="brand">🎱 COUNTRY POOL</div>
+  <nav class="nav-tabs" id="main-nav">
+    <button class="nav-btn no-mesero active" data-tab="inicio" onclick="switchTab('inicio')">🏠 Inicio</button>
+    <button class="nav-btn" data-tab="mapa" onclick="switchTab('mapa')">🗺️ Mapa</button>
+    <button class="nav-btn" data-tab="crono" onclick="switchTab('crono')">⏱️ Mesas <span class="badge" id="badge-billar" style="display:none">!</span></button>
+    <button class="nav-btn" data-tab="pos" onclick="switchTab('pos')">🧾 Comandar / POS</button>
+    <button class="nav-btn no-mesero" data-tab="cuentas" onclick="switchTab('cuentas')">📋 Cuentas</button>
+    <button class="nav-btn" data-tab="promos" onclick="switchTab('promos')">🎉 Promos</button>
+    <button class="nav-btn no-mesero" data-tab="cobrar" onclick="switchTab('cobrar')">💳 Por Cobrar</button>
+    <button class="nav-btn role-inv" data-tab="inventario" onclick="switchTab('inventario')">📦 Inventario</button>
+    <button class="nav-btn admin-only" data-tab="nomina" onclick="switchTab('nomina')">👥 Nómina</button>
+    <button class="nav-btn admin-only" data-tab="reportes" onclick="switchTab('reportes')">📊 Reportes</button>
+    <button class="nav-btn admin-only" data-tab="gastos" onclick="switchTab('gastos')">💸 Gastos</button>
+    <button class="nav-btn admin-only" data-tab="cierre" onclick="switchTab('cierre')">🔒 Cierre & Ajustes</button>
+  </nav>
+  <div class="top-actions">
+    <span class="pill local no-mesero" id="conn-pill" onclick="openModal('modal-conexion')">💾 Local</span>
+    <span class="pill" id="user-pill">👤 —</span>
+    <button class="btn btn-sm" onclick="toggleTheme()" title="Tema Claro / Oscuro">🌓</button>
+    <button class="btn btn-sm btn-red" onclick="logout()">Salir</button>
+  </div>
+</header>
+
+<main>
+  <!-- 1. INICIO -->
+  <section id="view-inicio" class="tab-view active">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
+      <div>
+        <h2 id="inicio-saludo">Buenos días</h2>
+        <p id="inicio-fecha" style="font-size:12px; color:var(--muted);"></p>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span class="pill" id="inicio-tasas">BCV: Bs 0.00 | EUR: Bs 0.00</span>
+        <button class="btn btn-green" onclick="switchTab('crono')">⏱️ Iniciar Billar</button>
+        <button class="btn btn-gold" onclick="switchTab('pos')">➕ Nueva Cuenta</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card" style="border-left-color: var(--gold);">
+        <div class="kpi-title">Ventas de Hoy (Pagadas)</div>
+        <div class="kpi-val" id="kpi-ventas">$0.00</div>
+        <div class="kpi-sub" id="kpi-ventas-sub">Bs 0.00 · 0 cuentas</div>
+      </div>
+      <div class="kpi-card" style="border-left-color: var(--blue);">
+        <div class="kpi-title">Cuentas Abiertas Ahora</div>
+        <div class="kpi-val" id="kpi-abiertas">0</div>
+        <div class="kpi-sub" id="kpi-abiertas-sub">$0.00 por cobrar</div>
+      </div>
+      <div class="kpi-card" style="border-left-color: var(--warn);">
+        <div class="kpi-title">Por Cobrar (Crédito)</div>
+        <div class="kpi-val" id="kpi-credito">$0.00</div>
+        <div class="kpi-sub" id="kpi-credito-sub">0 clientes pendientes</div>
+      </div>
+      <div class="kpi-card" style="border-left-color: var(--felt); cursor:pointer;" onclick="switchTab('crono')">
+        <div class="kpi-title">Billar en Juego</div>
+        <div class="kpi-val" id="kpi-billar">0 / 4</div>
+        <div class="kpi-sub" id="kpi-billar-sub">Todas las mesas libres</div>
+      </div>
+    </div>
+
+    <div class="two-col-grid">
+      <div class="card"><div class="card-title">📊 Ventas por Categoría (Hoy)</div><div id="chart-categorias"></div></div>
+      <div class="card"><div class="card-title">⚠️ Necesita tu atención</div><div id="inicio-alertas" style="display:flex; flex-direction:column; gap:8px;"></div></div>
+    </div>
+  </section>
+
+  <!-- 2. MAPA VIVO DE MESAS -->
+  <section id="view-mapa" class="tab-view">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+      <h3 style="color: var(--gold-hi);">🎱 Mesas de Billar (1 - 4)</h3>
+      <button class="btn btn-sm btn-gold" onclick="switchTab('crono')">⏱️ Ir a Control de Mesas</button>
+    </div>
+    <div class="billar-grid" id="grid-billar"></div>
+    <h3 style="margin: 12px 0 8px; color: var(--gold-hi);">🪑 Mesas (VIP y 1 - 30)</h3>
+    <div class="mesas-grid" id="grid-mesas"></div>
+    <h3 style="margin: 12px 0 8px; color: var(--gold-hi);">🧾 Venta Directa (Barra)</h3>
+    <div class="mesas-grid" id="grid-barra"></div>
+  </section>
+
+  <!-- 2.5 CONTROL DE MESAS / CRONÓMETRO DE BILLAR -->
+  <section id="view-crono" class="tab-view">
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <h2 style="color:var(--gold-hi); font-size:17px;">⏱️ Control de Mesas de Billar</h2>
+        <p style="font-size:12px; color:var(--muted);">Toca <b>Cliente/Nota</b> para ver clientes con cuentas abiertas en otras mesas.</p>
+      </div>
+      <div class="no-mesero" style="display:flex; align-items:center; gap:10px; background:var(--bg); padding:8px 12px; border-radius:10px; border:1px solid var(--hairline);">
+        <label style="font-size:12px; font-weight:800;">Tarifa/hora ($):</label>
+        <input type="number" id="tarifa-billar" value="10.00" step="0.5" style="width:80px; font-weight:800;" onchange="actualizarTarifaBillar()">
+        <span id="tarifa-media-lbl" style="font-size:12px; color:var(--felt-hi); font-weight:700;">= $5.00 / 30m</span>
+      </div>
+    </div>
+    <div class="crono-grid" id="grid-crono-mesas"></div>
+  </section>
+
+  <!-- 3. PUNTO DE VENTA / COMANDERA (POS) -->
+  <section id="view-pos" class="tab-view">
+    <div class="velo-pos" id="velo-post-guardado">
+      <div style="font-size:48px; margin-bottom:10px;">✅</div>
+      <h2 id="velo-titulo" style="color:#f0c373; margin-bottom:6px;">Cuenta Guardada</h2>
+      <p style="font-size:13px; color:#c7cdd3; max-width:360px; margin-bottom:18px;">La comanda ya está registrada en el sistema. Elige cómo continuar:</p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+        <button class="btn btn-gold" style="padding:12px 20px; font-size:14px;" onclick="cerrarVeloYNueva()">➕ Nueva Cuenta</button>
+        <button class="btn" style="padding:12px 16px;" onclick="cerrarVeloYSeguir()">✏️ Seguir Editando Esta</button>
+      </div>
+    </div>
+
+    <div class="pos-left">
+      <div class="pos-header">
+        <div class="field-grp no-mesero"><label>Fecha</label><input type="date" id="pos-fecha"></div>
+        <div class="field-grp no-mesero">
+          <label>Tasa BCV</label>
+          <div style="display:flex; gap:3px;">
+            <input type="number" id="pos-tasa-bcv" step="0.01" style="width:78px;" onchange="actualizarTasas()">
+            <button class="btn btn-sm" onclick="sincronizarTasaBCV()">🔄</button>
+          </div>
+        </div>
+        <div class="field-grp no-mesero"><label>Tasa EUR</label><input type="number" id="pos-tasa-eur" step="0.01" style="width:78px;" onchange="actualizarTasas()"></div>
+        <div class="field-grp"><label>Cliente</label><input type="text" id="pos-cliente" placeholder="Nombre cliente" style="width:130px;"></div>
+        <div class="field-grp"><label>Mesa</label><select id="pos-mesa" style="width:115px;"></select></div>
+        <div class="field-grp"><label>Mesero</label><select id="pos-mesero" style="width:125px;"></select></div>
+        <div class="field-grp no-mesero">
+          <label><input type="checkbox" id="pos-credito" onchange="toggleCreditoInput()"> Crédito</label>
+          <input type="text" id="pos-responsable" placeholder="Responsable" disabled style="width:120px;" oninput="actualizarAvisoCupoPOS()">
+        </div>
+      </div>
+
+      <div id="pos-tasa-habil-banner" class="no-mesero" style="display:none; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:700; margin-bottom:6px; background:var(--blue-bg); color:var(--blue);"></div>
+      <div id="pos-cupo-banner" class="no-mesero" style="display:none; padding:6px 10px; border-radius:8px; font-size:12px; font-weight:700; margin-bottom:6px;"></div>
+
+      <div style="display:flex; gap:8px; margin-bottom:6px; align-items:center; flex-wrap:wrap;">
+        <input type="text" id="pos-buscar" placeholder="🔍 Buscar producto..." style="flex:1; min-width:160px;" oninput="renderCatalogo()">
+        <button class="btn btn-sm" onclick="document.getElementById('pos-buscar').value=''; renderCatalogo();">✕</button>
+        <label style="display:flex; align-items:center; gap:5px; font-size:12px; font-weight:800; background:var(--card-2); padding:6px 10px; border-radius:8px; cursor:pointer; user-select:none;">
+          <input type="checkbox" id="pos-ocultar-agotados" onchange="toggleOcultarAgotados(this.checked)">
+          <span>👁️‍🗨️ Ocultar agotados</span>
+        </label>
+      </div>
+      <div class="fav-bar" id="pos-favoritos" style="margin-bottom:6px;"></div>
+
+      <div class="cat-bar" id="pos-cats"></div>
+      <div class="prod-area" id="pos-productos"></div>
+    </div>
+
+    <button class="mobile-cart-fab" onclick="toggleMobileTicket(true)">
+      <span>🧾 Ver Comanda (<span id="fab-count">0</span>)</span>
+      <span id="fab-total">$0.00</span>
+    </button>
+
+    <div class="pos-right" id="pos-ticket-drawer">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+        <strong id="pos-cuenta-titulo" style="font-size:14px;">Cuenta nueva</strong>
+        <div style="display:flex; gap:4px;">
+          <button class="btn btn-sm" onclick="abrirOtrasCuentas()">📂 Mis Cuentas (<span id="count-abiertas">0</span>)</button>
+          <button class="btn btn-sm btn-red mobile-close-ticket" style="display:none;" onclick="toggleMobileTicket(false)">✕ Volver</button>
+        </div>
+      </div>
+
+      <div class="ticket-list" id="pos-carrito"></div>
+
+      <div class="totals-box">
+        <div style="display:flex; justify-content:space-between; align-items:baseline;">
+          <div>
+            <div style="font-size:10px; font-weight:800; color:var(--muted);">TOTAL COMANDA</div>
+            <div class="total-big" id="pos-total-usd">$0.00</div>
+          </div>
+          <div style="text-align:right; font-size:12px; font-weight:700;">
+            <div id="pos-total-bcv">Bs 0.00 BCV</div>
+            <div id="pos-total-eur" style="color:var(--muted);">Bs 0.00 EUR</div>
+          </div>
+        </div>
+        <div id="pos-estado-pago" style="margin-top:5px; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; background:var(--card-2); color:var(--muted);">
+          Cuenta sin guardar
+        </div>
+      </div>
+
+      <button class="btn btn-gold no-mesero" id="btn-cobrar-pos" style="width:100%; padding:11px; font-size:15px; margin-bottom:6px;" onclick="iniciarCobroPOS()">
+        💳 COBRAR CUENTA (F2)
+      </button>
+
+      <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:4px;">
+        <button class="btn btn-sm btn-green" onclick="guardarCuentaPOS(true)">💾 Guardar</button>
+        <button class="btn btn-sm" onclick="nuevaCuentaPOS()">➕ Nueva</button>
+        <button class="btn btn-sm" onclick="imprimirPrecuenta()">🧾 Pre-cuenta</button>
+        <button class="btn btn-sm btn-blue no-mesero" onclick="abrirModalFactura()">🧾 Facturar</button>
+        <button class="btn btn-sm" onclick="abrirModalTrasladar()">🔀 Trasladar</button>
+        <button class="btn btn-sm" onclick="abrirModalUnirCuentas()">🔗 Unir</button>
+        <button class="btn btn-sm no-mesero" onclick="abrirModalDividirCuenta()">✂ Dividir</button>
+        <button class="btn btn-sm btn-red no-mesero" style="grid-column: span 2;" onclick="abrirModalCancelarCuenta()">✖ Cancelar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. CUENTAS DEL DÍA & REAPERTURA -->
+  <section id="view-cuentas" class="tab-view">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+      <h2>📋 Cuentas del Día & Reapertura Auditada</h2>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <input type="date" id="cuentas-fecha" onchange="renderCuentasDia()">
+        <select id="cuentas-filtro" onchange="renderCuentasDia()">
+          <option value="TODAS">Todas las cuentas</option>
+          <option value="ABIERTA">Abiertas</option>
+          <option value="PAGADA">Pagadas</option>
+          <option value="CANCELADA">Canceladas / Unidas</option>
+        </select>
+      </div>
+    </div>
+    <div class="card" style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Cuenta</th><th>Mesa</th><th>Cliente</th><th>Mesero</th><th class="text-right">Total $</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody id="cuentas-dia-tbody"></tbody>
+      </table>
+    </div>
+    <div class="card"><div class="card-title">📜 Historial de Reaperturas y Auditoría</div><div id="reaperturas-historial"></div></div>
+  </section>
+
+  <!-- 5. PROMOCIONES (DINÁMICAS + CREADOR) -->
+  <section id="view-promos" class="tab-view">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+      <div>
+        <h2 style="color:var(--gold-hi); margin-bottom:2px;">🎉 Promociones de Pool</h2>
+        <p style="font-size:13px; color:var(--muted);">Incluye minutos de Pool en la mesa elegida y descuenta automáticamente el inventario.</p>
+      </div>
+      <button class="btn btn-gold admin-only" onclick="abrirEditorPromo()">➕ Crear / Editar Promo</button>
+    </div>
+    <div class="kpi-grid" id="grid-promos"></div>
+  </section>
+
+  <!-- 6. CUENTAS POR COBRAR AGRUPADAS POR CLIENTE + CUPOS -->
+  <section id="view-cobrar" class="tab-view">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+      <h2>💳 Cuentas por Cobrar (Agrupadas por Cliente) & Cupos</h2>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span id="cxc-totales" style="font-weight:800; color:var(--gold-hi);"></span>
+        <button class="btn btn-sm btn-green" onclick="cobrarSeleccionadasGlobal()">💳 Liquidar Seleccionados</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📊 Cupos Semanales Autorizados por Responsable (Lunes a Domingo)</div>
+      <div class="kpi-grid" id="cupos-grid" style="margin-bottom:0;"></div>
+    </div>
+    <div id="cxc-lista"></div>
+  </section>
+
+  <!-- 7. INVENTARIO COMPLETO -->
+  <section id="view-inventario" class="tab-view">
+    <div class="sub-nav">
+      <button class="sub-btn active" onclick="switchInvSub('existencias', this)">📦 Existencias</button>
+      <button class="sub-btn" onclick="switchInvSub('lotes', this)">🚚 Despacho / Compra Lote</button>
+      <button class="sub-btn" onclick="switchInvSub('historial', this)">📜 Historial y Deshacer</button>
+      <button class="sub-btn" onclick="switchInvSub('consumo', this)">📉 Consumo vs Stock</button>
+      <button class="sub-btn admin-only" onclick="switchInvSub('valoracion', this)">💰 Valoración y Costos</button>
+      <button class="sub-btn admin-only" onclick="switchInvSub('auditoria', this)">🔎 Conteo y Auditoría</button>
+      <button class="sub-btn admin-only" onclick="switchInvSub('catalogo', this)">🏷️ Productos & Plantilla Masiva</button>
+    </div>
+
+    <div id="inv-sub-existencias">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <select id="inv-cat-filtro" onchange="renderInventario()" style="min-width:190px;">
+            <option value="TODAS">Todas las categorías</option>
+          </select>
+          <input type="text" id="inv-buscar" placeholder="🔍 Filtrar producto..." oninput="renderInventario()" style="width:220px;">
+        </div>
+        <select id="inv-filtro" onchange="renderInventario()">
+          <option value="todos">Todos los estados</option>
+          <option value="alertas">⚠️ Con alerta / Agotados</option>
+        </select>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Categoría</th><th>Producto</th><th class="text-right">Barra</th><th class="text-right">Almacén</th><th class="text-right">Mín.</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="inv-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="inv-sub-lotes" style="display:none;">
+      <div class="card" style="overflow-x:auto;">
+        <div class="card-title">
+          <span>🚚 Movimiento Masivo en Lote</span>
+          <div style="display:flex; gap:6px;">
+            <select id="lote-modo" onchange="renderLoteInventario()">
+              <option value="despacho">➡ Despachar Almacén → Barra</option>
+              <option value="compra">🛒 Compra → Almacén</option>
+            </select>
+            <button class="btn btn-sm btn-blue" onclick="sugerirReposicionLote()">✨ Sugerir</button>
+            <button class="btn btn-sm btn-gold" onclick="aplicarLoteInventario()">✅ Aplicar</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Categoría</th><th>Producto</th><th class="text-right">Barra</th><th class="text-right">Almacén</th><th class="text-right">Cantidad</th></tr></thead>
+          <tbody id="lote-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="inv-sub-historial" style="display:none;">
+      <div class="card" style="overflow-x:auto;">
+        <div class="card-title"><span>📜 Movimientos de Inventario</span></div>
+        <table>
+          <thead><tr><th>Fecha</th><th>Producto</th><th>Ubic.</th><th>Motivo</th><th class="text-right">Cant.</th><th>Usuario</th><th>Acción</th></tr></thead>
+          <tbody id="inv-hist-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="inv-sub-consumo" style="display:none;">
+      <div class="card" style="overflow-x:auto;">
+        <div class="card-title">
+          <span>📉 Consumo y Cobertura</span>
+          <div>Cubrir <input type="number" id="cons-dias-obj" value="7" style="width:55px;" onchange="renderConsumoInventario()"> días</div>
+        </div>
+        <table>
+          <thead><tr><th>Producto</th><th class="text-right">Vendido</th><th class="text-right">Prom./Día</th><th class="text-right">Stock</th><th class="text-right">Alcanza</th><th class="text-right">Reponer</th></tr></thead>
+          <tbody id="cons-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="inv-sub-valoracion" style="display:none;">
+      <div class="kpi-grid" id="val-kpis"></div>
+      <div class="card" style="overflow-x:auto;">
+        <div class="card-title">
+          <span>Costos por Unidad y Margen</span>
+          <button class="btn btn-sm btn-gold" onclick="guardarTodosLosCostos()">💾 Guardar Costos</button>
+        </div>
+        <table>
+          <thead><tr><th>Categoría</th><th>Producto</th><th class="text-right">Stock</th><th class="text-right">Costo ($)</th><th class="text-right">Venta ($)</th><th class="text-right">Val. Costo</th><th class="text-right">Val. Venta</th><th class="text-right">Margen</th></tr></thead>
+          <tbody id="val-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="inv-sub-auditoria" style="display:none;">
+      <div class="card" style="overflow-x:auto;">
+        <div class="card-title">
+          <span>📋 Conteo Físico</span>
+          <button class="btn btn-sm btn-green" onclick="aplicarConteoAuditoria()">✅ Aplicar Conteo</button>
+        </div>
+        <table>
+          <thead><tr><th>Producto</th><th class="text-right">Sistema</th><th class="text-right">Contado</th><th class="text-right">Dif.</th><th class="text-right">Impacto ($)</th></tr></thead>
+          <tbody id="conteo-tbody"></tbody>
+        </table>
+      </div>
+      <div class="card"><div class="card-title">📜 Historial Auditorías</div><div id="auditoria-historial"></div></div>
+    </div>
+
+    <div id="inv-sub-catalogo" style="display:none;">
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <strong style="font-size:13px;">📊 Actualización Masiva por Plantilla (CSV / Excel)</strong>
+          <p style="font-size:11px; color:var(--muted);">Exporta el catálogo actual, edita precios, costos o existencias y vuelve a importar el archivo.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-sm btn-blue" onclick="exportarPlantillaProductosCSV()">📥 Exportar Plantilla (.csv)</button>
+          <label class="btn btn-sm btn-gold" style="cursor:pointer; margin:0;">
+            📤 Importar Plantilla (.csv)
+            <input type="file" id="inp-importar-csv" accept=".csv,.txt" style="display:none;" onchange="importarPlantillaProductosCSV(event)">
+          </label>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+        <div class="field-grp"><label>Categoría</label>
+          <select id="new-prod-cat">
+            <option>CERVEZA</option><option>BEBIDAS Y SNACKS</option><option>CÓCTELES</option>
+            <option>SERVICIOS DE WHISKY Y RON</option><option>COMIDA</option><option>CIGARROS Y ARGUILE</option><option>COCINA</option>
+          </select>
+        </div>
+        <div class="field-grp"><label>Nombre</label><input type="text" id="new-prod-name" placeholder="Ej. CORONA EXTRA"></div>
+        <div class="field-grp"><label>Precio ($)</label><input type="number" id="new-prod-price" step="0.01" style="width:85px;"></div>
+        <div class="field-grp"><label>Stock Barra</label><input type="number" id="new-prod-stock" value="0" style="width:80px;"></div>
+        <div class="field-grp"><label>Mínimo</label><input type="number" id="new-prod-min" value="5" style="width:75px;"></div>
+        <button class="btn btn-gold" onclick="crearProductoCatalogo()">➕ Crear</button>
+      </div>
+
+      <div class="card" style="overflow-x:auto;">
+        <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; align-items:center;">
+          <select id="cat-prod-filtro" onchange="renderCatalogoProductos()" style="min-width:190px;">
+            <option value="TODAS">Todas las categorías</option>
+          </select>
+          <input type="text" id="cat-prod-buscar" placeholder="🔍 Buscar en catálogo..." oninput="renderCatalogoProductos()" style="width:220px;">
+        </div>
+        <table>
+          <thead><tr><th>Categoría</th><th>Producto</th><th class="text-right">Precio</th><th class="text-right">Barra</th><th class="text-right">Almacén</th><th class="text-right">Mín.</th><th>Tipo / Receta</th></tr></thead>
+          <tbody id="cat-prod-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. NÓMINA, SERVICIO 10% Y PROPINAS INDIVIDUALES (TOTALMENTE SEPARADOS) -->
+  <section id="view-nomina" class="tab-view">
+    <div class="sub-nav">
+      <button class="sub-btn active" onclick="switchNomSub('pagar', this)">💵 Pagar Nómina Semanal</button>
+      <button class="sub-btn" onclick="switchNomSub('servicio10', this)">🏦 Fondo Común: Servicio 10%</button>
+      <button class="sub-btn" onclick="switchNomSub('propinas_ind', this)">🪙 Propinas Individuales (Meseros)</button>
+      <button class="sub-btn" onclick="switchNomSub('empleados', this)">👥 Empleados y Vales</button>
+    </div>
+
+    <div id="nom-sub-pagar">
+      <div class="card" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+        <div class="field-grp"><label>Empleado</label><select id="nom-emp-sel" style="width:200px;" onchange="renderCalculoNomina()"></select></div>
+        <div class="field-grp"><label>Desde</label><input type="date" id="nom-desde" onchange="renderCalculoNomina()"></div>
+        <div class="field-grp"><label>Hasta</label><input type="date" id="nom-hasta" onchange="renderCalculoNomina()"></div>
+        <div class="field-grp"><label>Tasa Nómina</label><input type="number" id="nom-tasa" step="0.01" style="width:95px;" onchange="renderCalculoNomina()"></div>
+        <button class="btn btn-gold" onclick="procesarPagoNomina()">🧾 Pagar Nómina e Imprimir Recibo</button>
+      </div>
+      <div class="kpi-grid" id="nom-kpis"></div>
+      <div class="two-col-grid">
+        <div class="card">
+          <div class="card-title"><span>💳 Cuentas por Cobrar del Empleado</span><button class="btn btn-sm btn-blue" onclick="repartirMontoGeneralNomina()">💲 Monto General...</button></div>
+          <div id="nom-creditos-lista"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">🎟️ Vales / Adelantos</div>
+          <div style="display:flex; gap:6px; margin-bottom:8px;">
+            <input type="number" id="vale-monto" placeholder="Monto $" step="0.01" style="width:90px;">
+            <input type="text" id="vale-nota" placeholder="Motivo" style="flex:1;">
+            <button class="btn btn-sm btn-green" onclick="agregarValeNomina()">+ Vale</button>
+          </div>
+          <div id="nom-vales-lista"></div>
+        </div>
+      </div>
+      <div class="card"><div class="card-title">📜 Recibos de Nómina Generados</div><div id="nom-historial"></div></div>
+    </div>
+
+    <div id="nom-sub-servicio10" style="display:none;">
+      <div class="card" style="border-left: 5px solid var(--blue); overflow-x:auto;">
+        <div class="card-title"><span>🏦 Fondo Común: Servicio 10% (Historial Diario y Total)</span><button class="btn btn-sm btn-blue" onclick="liquidarFondoServicio10()">💵 Liquidar Pendiente</button></div>
+        <div id="fondo-servicio-detalle"></div>
+      </div>
+    </div>
+
+    <div id="nom-sub-propinas_ind" style="display:none;">
+      <div class="card" style="border-left: 5px solid var(--gold); overflow-x:auto;">
+        <div class="card-title"><span>🪙 Propinas Individuales por Mesero (Independientes del 10%)</span><button class="btn btn-sm btn-gold" onclick="liquidarPropinasIndividuales()">💵 Liquidar Propinas Pendientes</button></div>
+        <div id="propinas-individuales-detalle"></div>
+      </div>
+    </div>
+
+    <div id="nom-sub-empleados" style="display:none;">
+      <div class="card" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+        <div class="field-grp"><label>Nombre</label><input type="text" id="emp-new-nombre" placeholder="Ej. Karelys Pérez"></div>
+        <div class="field-grp"><label>Área</label><select id="emp-new-area"><option>Sala</option><option>Barra</option><option>Cocina</option><option>Caja</option></select></div>
+        <div class="field-grp"><label>Sueldo Semanal ($)</label><input type="number" id="emp-new-sueldo" step="0.01" style="width:100px;"></div>
+        <div class="field-grp"><label>Alias</label><input type="text" id="emp-new-alias" placeholder="KARELYS, KARELIS"></div>
+        <button class="btn btn-gold" onclick="crearEmpleadoNomina()">➕ Agregar</button>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Empleado</th><th>Área</th><th class="text-right">Sueldo Semanal</th><th>Alias</th></tr></thead><tbody id="emp-tbody"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. CENTRO DE REPORTES AVANZADOS -->
+  <section id="view-reportes" class="tab-view">
+    <div class="card" style="display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end;">
+      <div class="field-grp"><label>Desde</label><input type="date" id="rep-desde" onchange="renderReportes()"></div>
+      <div class="field-grp"><label>Hasta</label><input type="date" id="rep-hasta" onchange="renderReportes()"></div>
+      <div style="display:flex; gap:4px;">
+        <button class="btn btn-sm" onclick="atajoReporte('hoy')">Hoy</button>
+        <button class="btn btn-sm" onclick="atajoReporte('ayer')">Ayer</button>
+        <button class="btn btn-sm" onclick="atajoReporte('semana')">Semana</button>
+        <button class="btn btn-sm" onclick="atajoReporte('mes')">Mes</button>
+        <button class="btn btn-sm" onclick="atajoReporte('7dias')">7 Días</button>
+      </div>
+      <div class="field-grp"><label>Mesero</label><select id="rep-mesero" onchange="renderReportes()"><option value="TODOS">Todos</option></select></div>
+      <div class="field-grp"><label>Categoría</label><select id="rep-cat" onchange="renderReportes()"><option value="TODAS">Todas</option></select></div>
+      <div class="field-grp"><label>Moneda</label>
+        <select id="rep-moneda" onchange="renderReportes()">
+          <option value="bcv">$ + Bs (BCV)</option>
+          <option value="usd">Solo $</option>
+          <option value="eur">$ + Bs (EUR)</option>
+        </select>
+      </div>
+      <button class="btn btn-sm btn-green" style="margin-left:auto;" onclick="exportarReporteCSV()">⬇ Exportar CSV</button>
+    </div>
+
+    <div class="kpi-grid" id="rep-kpis"></div>
+
+    <div class="two-col-grid">
+      <div class="card"><div class="card-title">📈 Ventas por Día</div><div id="rep-chart-dias"></div></div>
+      <div class="card"><div class="card-title">🏆 Top Productos</div><div id="rep-top-prods"></div></div>
+    </div>
+
+    <div class="two-col-grid">
+      <div class="card"><div class="card-title">🍩 Distribución por Categoría</div><div class="donut-wrap" id="rep-donut-box"></div></div>
+      <div class="card"><div class="card-title">⏳ Antigüedad Cuentas por Cobrar</div><div class="kpi-grid" id="rep-buckets" style="grid-template-columns: repeat(3, 1fr);"></div></div>
+    </div>
+  </section>
+
+  <!-- 10. GASTOS -->
+  <section id="view-gastos" class="tab-view">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <h2>💸 Gastos y Cuentas por Pagar</h2>
+      <span style="font-size:12px; color:var(--muted);">🏠 Alquiler semanal ($500 USDT) se genera automáticamente cada lunes.</span>
+    </div>
+    <div class="card" style="margin-top:10px; display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+      <div class="field-grp"><label>Categoría</label>
+        <select id="gasto-cat">
+          <option value="GASTOS_DIARIOS">🛒 Gastos Diarios</option>
+          <option value="NOMINA">👥 Nómina</option>
+          <option value="ALQUILER">🏠 Alquiler (USDT)</option>
+          <option value="DIFERENCIA_CAJA">⚖ Diferencia de Caja</option>
+        </select>
+      </div>
+      <div class="field-grp"><label>Descripción</label><input type="text" id="gasto-desc" placeholder="Detalle..." style="width:200px;"></div>
+      <div class="field-grp"><label>Monto ($)</label><input type="number" id="gasto-monto" step="0.01" style="width:95px;"></div>
+      <div class="field-grp"><label>Estado</label><select id="gasto-estado"><option value="PAGADA">Pagada</option><option value="PENDIENTE">Pendiente</option></select></div>
+      <button class="btn btn-gold" onclick="registrarGasto()">➕ Registrar</button>
+    </div>
+    <div class="card" style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Fecha</th><th>Categoría</th><th>Descripción</th><th class="text-right">Monto $</th><th class="text-right">Equiv. Bs</th><th>Estado</th><th>Acción</th></tr></thead>
+        <tbody id="gastos-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 11. CIERRE DEL DÍA, RESPALDOS, USUARIOS/PINS Y REMOTO -->
+  <section id="view-cierre" class="tab-view">
+    <div class="two-col-grid">
+      <div class="card">
+        <div class="card-title"><span>🔒 Arqueo y Cierre del Día</span><button class="btn btn-sm btn-gold" onclick="ejecutarCierreDia()">Cerrar Día Actual</button></div>
+        <div id="cierre-resumen"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>👥 Gestión de Usuarios y PINs</span></div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+          <input type="text" id="usr-new-nombre" placeholder="Nombre (ej. Pedro)" style="flex:1;">
+          <input type="password" id="usr-new-pin" placeholder="PIN (4-6 díg)" style="width:100px;">
+          <select id="usr-new-role"><option value="MESERO">MESERO</option><option value="CAJERO">CAJERO</option><option value="ADMIN">ADMIN</option></select>
+          <button class="btn btn-sm btn-green" onclick="crearUsuarioSistema()">+ Crear</button>
+        </div>
+        <div id="usuarios-lista"></div>
+      </div>
+    </div>
+<div class="card" style="border-left: 5px solid var(--felt);">
+      <div class="card-title">
+        <span>💾 Copias de Seguridad y Respaldos (Google Drive / Local)</span>
+        <span id="carpeta-drive-badge" class="tag tag-warn">Carpeta Drive: No vinculada</span>
+      </div>
+      <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+        Vincula tu carpeta sincronizada de <strong>Google Drive</strong> una sola vez. Cada vez que guardes un respaldo o ejecutes el <strong>Cierre del Día</strong>, el archivo se escribirá directamente allí.
+      </p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+        <button class="btn btn-gold" onclick="elegirCarpetaDrive()">📁 Elegir Carpeta Drive</button>
+        <button class="btn btn-green" onclick="descargarRespaldoJSON()">💾 Guardar Respaldo Ahora</button>
+        <label class="btn btn-blue" style="cursor:pointer; margin:0;">
+          📂 Restaurar Respaldo (.json)
+          <input type="file" id="inp-restaurar-respaldo" accept=".json" style="display:none;" onchange="restaurarRespaldoJSON(event)">
+        </label>
+        <button class="btn btn-sm btn-red" id="btn-quitar-drive" style="display:none;" onclick="quitarCarpetaDrive()">✕ Desvincular</button>
+      </div>
+      <div id="ultimo-respaldo-lbl" style="font-size:11px; color:var(--muted); margin-top:8px;"></div>
+    </div>
+   
+    <div class="card">
+      <div class="card-title"><span>🌐 Sincronización Local ↔ Remoto (v16)</span><button class="btn btn-sm btn-blue" onclick="sincronizarConServidor()">🔄 Sincronizar Ahora</button></div>
+      <div id="remoto-bandeja" style="max-height:240px; overflow-y:auto;"></div>
+    </div>
+  </section>
+</main>
+
+<!-- MODALES -->
+<!-- MODAL DE AVISOS DESCRIPTIVOS CON SUGERENCIA -->
+<div class="modal-backdrop" id="modal-aviso-sistema" style="z-index:9999;">
+  <div class="modal" style="max-width:440px;">
+    <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+      <span id="aviso-icono" style="font-size:26px;">⚠️</span>
+      <h3 id="aviso-titulo" style="margin:0; font-size:16px;">Atención</h3>
+    </div>
+    <p id="aviso-detalle" style="font-size:13px; line-height:1.45; margin-bottom:10px;"></p>
+    <div id="aviso-sugerencia" style="padding:10px; border-radius:8px; font-size:12px; line-height:1.4; margin-bottom:14px;"></div>
+    <div style="display:flex; justify-content:flex-end;">
+      <button class="btn btn-gold" onclick="closeModal('modal-aviso-sistema')">Entendido</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CREAR / EDITAR PROMO -->
+<div class="modal-backdrop" id="modal-crear-promo">
+  <div class="modal" style="max-width:460px;">
+    <h3 id="editor-promo-titulo" style="color:var(--gold-hi); margin-bottom:10px;">🎉 Nueva Promoción</h3>
+    <input type="hidden" id="edit-promo-id">
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <div class="field-grp"><label>Nombre de la Promo</label><input type="text" id="edit-promo-nombre" placeholder="Ej. PROMO 6 (Cubeta + Billar)"></div>
+      <div class="field-grp"><label>Descripción</label><input type="text" id="edit-promo-desc" placeholder="Ej. 1 Servicio de Ron + 1 Hora de Pool"></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="field-grp"><label>Precio ($)</label><input type="number" id="edit-promo-precio" step="0.5" value="15.00"></div>
+        <div class="field-grp"><label>Minutos de Pool incluidos</label><input type="number" id="edit-promo-minutos" step="30" value="60"></div>
+      </div>
+      <div class="field-grp"><label>Producto que descuenta del inventario</label><select id="edit-promo-prod"></select></div>
+      <div class="field-grp"><label>Cantidad a descontar</label><input type="number" id="edit-promo-cant" min="0" step="1" value="1"></div>
+      <label style="font-size:12px;"><input type="checkbox" id="edit-promo-elegir-cerv"> Permitir elegir marca de cerveza al aplicar</label>
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+      <button class="btn" onclick="closeModal('modal-crear-promo')">Cancelar</button>
+      <button class="btn btn-gold" onclick="guardarPromoEditor()">💾 Guardar Promo</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-misma-persona">
+  <div class="modal" style="max-width:460px;">
+    <h3 style="color:var(--gold-hi); margin-bottom:6px;">👤 Cliente con cuenta abierta en otra mesa</h3>
+    <p id="misma-persona-texto" style="font-size:13px; line-height:1.45; margin-bottom:14px;"></p>
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <button class="btn btn-gold" style="padding:11px; font-size:13px;" onclick="resolverMismaPersona('mover')">🔀 Sí, es la misma persona (Trasladar cuenta y sumar)</button>
+      <button class="btn btn-blue" style="padding:10px; font-size:13px;" onclick="resolverMismaPersona('nueva')">➕ No, es otra persona (Cuenta nueva)</button>
+      <button class="btn" onclick="resolverMismaPersona('cancelar')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-otras-cuentas">
+  <div class="modal" style="max-width:560px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+      <h3 style="color:var(--gold-hi);">📂 Cuentas abiertas hoy (<span id="otras-modal-count">0</span>)</h3>
+      <button class="btn btn-sm" onclick="closeModal('modal-otras-cuentas')">✕</button>
+    </div>
+    <p style="font-size:11px; color:var(--muted); margin-bottom:10px;">(la marcada con ★ es la cuenta actual · haz clic para abrir)</p>
+    <div style="max-height:320px; overflow-y:auto; border:1px solid var(--hairline); border-radius:8px;">
+      <table>
+        <thead><tr><th>Mesa</th><th>Cliente</th><th>Mesero</th><th class="text-right">Total</th><th>Acción</th></tr></thead>
+        <tbody id="otras-cuentas-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-trasladar">
+  <div class="modal" style="max-width:400px;">
+    <h3 style="color:var(--gold-hi); margin-bottom:6px;">🔀 Trasladar cuenta</h3>
+    <p id="trasladar-sub" style="font-size:12px; color:var(--muted); margin-bottom:10px;"></p>
+    <div class="field-grp" style="margin-bottom:14px;"><label>Mesa destino libre</label><select id="trasladar-mesa-sel"></select></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button class="btn" onclick="closeModal('modal-trasladar')">Cancelar</button>
+      <button class="btn btn-gold" onclick="confirmarTrasladarCuenta()">🔀 Trasladar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-cancelar-cuenta">
+  <div class="modal" style="max-width:420px;">
+    <h3 style="color:var(--danger); margin-bottom:6px;">✖ Cancelar cuenta</h3>
+    <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">El stock se repondrá y quedará auditado.</p>
+    <div class="field-grp" style="margin-bottom:10px;">
+      <label>Motivo</label>
+      <select id="cancelar-motivo-sel"><option>Error al cargar</option><option>Cliente se retiró</option><option>Cuenta duplicada</option><option>Otro</option></select>
+    </div>
+    <div class="field-grp" style="margin-bottom:14px;"><label>PIN Admin (si no eres Admin)</label><input type="password" id="cancelar-pin-inp" placeholder="••••"></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button class="btn" onclick="closeModal('modal-cancelar-cuenta')">Volver</button>
+      <button class="btn btn-red" onclick="confirmarCancelarCuenta()">Sí, cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-promo">
+  <div class="modal" style="max-width:420px;">
+    <h3 id="promo-modal-titulo" style="color:var(--gold-hi); margin-bottom:4px;">🎉 Aplicar Promoción</h3>
+    <p id="promo-modal-desc" style="font-size:12px; color:var(--muted); margin-bottom:12px;"></p>
+    <div id="promo-cerveza-box" class="field-grp" style="margin-bottom:12px; display:none;">
+      <label>Cerveza del Tobo (10 unidades):</label>
+      <select id="promo-cerveza-sel"><option value="1">POLAR NEGRA</option><option value="2">POLAR LIGHT</option><option value="4">ZULIA</option><option value="5">SOLERA AZUL</option></select>
+    </div>
+    <div class="field-grp" style="margin-bottom:14px;">
+      <label>Mesa de billar:</label>
+      <select id="promo-mesa-sel"><option value="BILLAR 1">BILLAR 1</option><option value="BILLAR 2">BILLAR 2</option><option value="BILLAR 3">BILLAR 3</option><option value="BILLAR 4">BILLAR 4</option></select>
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button class="btn" onclick="closeModal('modal-promo')">Cancelar</button>
+      <button class="btn btn-green" id="btn-confirmar-promo" onclick="confirmarAplicarPromo()">✅ Aplicar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-cobro">
+  <div class="modal">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h2 id="cobro-titulo">Cobrar Cuenta</h2>
+      <button class="btn btn-sm" onclick="closeModal('modal-cobro')">✕ Cerrar (Esc)</button>
+    </div>
+    <div class="cobro-grid">
+      <div>
+        <div class="totals-box">
+          <div style="font-size:10px; color:var(--muted); font-weight:800;">CONSUMO BASE</div>
+          <div style="font-size:22px; font-weight:900;" id="cobro-base-usd">$0.00</div>
+          <div style="margin-top:6px; display:flex; gap:6px; align-items:center;">
+            <span style="font-size:12px; font-weight:700;">Servicio:</span>
+            <button class="btn btn-sm btn-gold" id="btn-serv-10" onclick="setServicioPct(10)">Servicio 10%</button>
+            <button class="btn btn-sm" id="btn-serv-0" onclick="setServicioPct(0)">Sin servicio</button>
+          </div>
+          <div id="cobro-servicio-info" style="font-size:11px; color:var(--felt-hi); font-weight:700; margin-top:4px;"></div>
+          <hr style="border:none; border-top:1px solid var(--hairline); margin:6px 0;">
+          <div style="font-size:10px; color:var(--muted); font-weight:800;">TOTAL A COBRAR</div>
+          <div class="total-big" id="cobro-total-usd">$0.00</div>
+          <div id="cobro-total-bs" style="font-size:12px; font-weight:700;">Bs 0.00</div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+          <div style="background:var(--ok-bg); color:var(--felt); padding:7px; border-radius:8px; font-weight:800; text-align:center;" id="cobro-chip-pagado">Pagado: $0.00</div>
+          <div style="background:var(--bad-bg); color:var(--danger); padding:7px; border-radius:8px; font-weight:800; text-align:center;" id="cobro-chip-falta">Falta: $0.00</div>
+        </div>
+        <div id="cobro-pagos-lista" style="max-height:140px; overflow-y:auto; border:1px solid var(--hairline); border-radius:8px; padding:6px;"></div>
+      </div>
+      <div>
+        <div style="font-size:10px; font-weight:800; color:var(--muted);">MÉTODO DE PAGO</div>
+        <div class="metodos-grid" id="cobro-metodos"></div>
+        <div style="display:flex; gap:6px; align-items:center; margin:6px 0; font-size:12px;">
+          <span>Calcular Bs con:</span>
+          <button class="btn btn-sm btn-blue" id="ref-bcv" onclick="setCalcRef('BCV')">BCV</button>
+          <button class="btn btn-sm" id="ref-eur" onclick="setCalcRef('EUR')">EUR</button>
+          <span id="cobro-sugerido" style="font-weight:800; color:var(--felt-hi); margin-left:auto;"></span>
+        </div>
+        <div style="display:flex; gap:8px; margin:6px 0;">
+          <input type="number" id="cobro-monto" placeholder="0.00" step="0.01" style="flex:1; font-size:20px; font-weight:800; text-align:right;" oninput="actualizarPreviewCobro()">
+          <button class="btn btn-green" onclick="pagarElResto()">Pagar el resto</button>
+        </div>
+        <div id="cobro-ref-box" style="margin-bottom:6px;"><input type="text" id="cobro-referencia" placeholder="Nro. de Referencia (obligatorio)" style="width:100%;"></div>
+        <div id="cobro-preview" style="font-size:11px; font-weight:700; min-height:18px; margin-bottom:6px;"></div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-gold" style="flex:1; padding:11px; font-size:14px;" onclick="registrarPagoModal()">✅ Registrar Pago</button>
+          <button class="btn btn-green" style="padding:11px; font-size:14px;" onclick="cerrarCuentaCobrada()">🏁 Cerrar Cuenta</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: CLASIFICAR SOBRANTE / PROPINA -->
+<div class="modal-backdrop" id="modal-sobrante">
+  <div class="modal" style="max-width:440px;">
+    <h3 style="color:var(--gold-hi); margin-bottom:6px;">🪙 Sobrante detectado al cerrar cuenta</h3>
+    <p id="sobrante-texto" style="font-size:13px; margin-bottom:12px;"></p>
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <button class="btn btn-gold" style="padding:10px;" onclick="resolverSobrante('PROPINA')">🪙 Propina Individual para el Mesero</button>
+      <button class="btn btn-blue" style="padding:10px;" onclick="resolverSobrante('VUELTO')">💵 Vuelto entregado al cliente</button>
+      <button class="btn" style="padding:10px;" onclick="resolverSobrante('REDONDEO')">⚖ Redondeo / Diferencial cambiario</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-unir">
+  <div class="modal" style="max-width:480px;">
+    <h3 style="color:var(--gold-hi); margin-bottom:6px;">🔗 Unir Cuentas Abiertas</h3>
+    <div id="unir-lista" style="max-height:240px; overflow-y:auto; margin-bottom:12px;"></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button class="btn" onclick="closeModal('modal-unir')">Cancelar</button>
+      <button class="btn btn-gold" onclick="confirmarUnirCuentas()">🔗 Unir</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-dividir">
+  <div class="modal" style="max-width:540px;">
+    <h3 style="color:var(--gold-hi); margin-bottom:6px;">✂ Dividir Cuenta a Nueva Mesa</h3>
+    <div class="field-grp" style="margin-bottom:10px;"><label>Mesa Destino</label><select id="dividir-mesa-destino"></select></div>
+    <div id="dividir-items-lista" style="max-height:240px; overflow-y:auto; margin-bottom:12px;"></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button class="btn" onclick="closeModal('modal-dividir')">Cancelar</button>
+      <button class="btn btn-gold" onclick="confirmarDividirCuenta()">✂ Crear Cuenta</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-factura">
+  <div class="modal" style="max-width:500px;">
+    <h3 style="color:var(--gold-hi); margin-bottom:4px;">🧾 Emitir Factura (IVA 16%)</h3>
+    <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+      <div class="field-grp"><label>RIF o Cédula</label><div style="display:flex; gap:6px;"><input type="text" id="fac-rif" placeholder="J-12345678-9" style="flex:1;" onblur="buscarClienteFiscal()"><button class="btn btn-sm" onclick="consumidorFinalFactura()">Consumidor Final</button></div></div>
+      <div class="field-grp"><label>Nombre o Razón Social</label><input type="text" id="fac-nombre"></div>
+      <div class="field-grp"><label>Domicilio Fiscal</label><input type="text" id="fac-domicilio"></div>
+      <div class="field-grp"><label>Teléfono</label><input type="text" id="fac-telefono"></div>
+      <label style="font-size:12px;"><input type="checkbox" id="fac-agente" onchange="recalcularFacturaModal()"> Agente de Retención IVA (75%)</label>
+    </div>
+    <pre id="fac-resumen" style="background:var(--bg); padding:10px; border-radius:8px; margin:10px 0; font-family:'Courier New', monospace; font-size:12px;"></pre>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button class="btn" onclick="closeModal('modal-factura')">Cancelar</button>
+      <button class="btn btn-gold" onclick="emitirFacturaConfirmar()">🧾 Emitir Factura</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-acomp">
+  <div class="modal" style="max-width:400px;">
+    <h3 id="acomp-titulo" style="color:var(--gold-hi);">🥃 ¿Con qué se acompaña?</h3>
+    <p id="acomp-sub" style="font-size:12px; color:var(--muted); margin:6px 0 12px;"></p>
+    <div id="acomp-opciones" style="display:flex; flex-direction:column; gap:8px;"></div>
+    <button class="btn" style="width:100%; margin-top:12px;" onclick="closeModal('modal-acomp')">Cancelar</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-ticket">
+  <div class="modal" style="max-width:360px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <strong>Comprobante / Ticket (58mm)</strong>
+      <button class="btn btn-sm" onclick="closeModal('modal-ticket')">✕</button>
+    </div>
+    <pre id="ticket-contenido" style="background:#f7f3ea; color:#1b2027; padding:12px; border-radius:8px; font-family:'Courier New', monospace; font-size:12px; white-space:pre-wrap;"></pre>
+    <button class="btn btn-gold" style="width:100%; margin-top:10px;" onclick="window.print()">🖨️ Imprimir Ticket</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-conexion">
+  <div class="modal" style="max-width:460px;">
+    <h3 style="color:var(--gold-hi); margin-bottom:8px;">🌐 Conexión Local / Servidor Remoto</h3>
+    <div class="field-grp" style="margin-bottom:10px;"><label>URL Backend</label><input type="text" id="cfg-api-url" placeholder="http://localhost:8000"></div>
+    <div class="field-grp" style="margin-bottom:14px;"><label>Modo</label><select id="cfg-modo"><option value="LOCAL">💾 Local</option><option value="REMOTO">🔁 Remoto</option></select></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button class="btn" onclick="closeModal('modal-conexion')">Cancelar</button>
+      <button class="btn btn-gold" onclick="guardarConfigConexion()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script src="respaldo_datos.js"></script>
+<script src="data.js"></script>
+<script src="pos_core.js"></script>
+<script src="cobros_facturas.js"></script>
+<script src="admin_modulos.js"></script>
+</body>
+</html>
