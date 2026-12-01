@@ -781,11 +781,9 @@ function renderCarritoPOS() {
   if (document.getElementById("pos-cuenta-titulo")) document.getElementById("pos-cuenta-titulo").textContent = ord ? `Cuenta #${ord.id} — ${ord.mesa || 'Barra'}` : "Cuenta nueva (sin guardar)";
   if (typeof actualizarContadorMisCuentas === "function") actualizarContadorMisCuentas();
 }
-  const count = draftItems.reduce((a, it) => a + it.qty, 0);
-  if (document.getElementById("fab-count")) document.getElementById("fab-count").textContent = count;
-  if (document.getElementById("fab-total")) document.getElementById("fab-total").textContent = `$${total.toFixed(2)}`;
-  if (document.getElementById("pos-cuenta-titulo")) document.getElementById("pos-cuenta-titulo").textContent = ord ? `Cuenta #${ord.id} — ${ord.mesa || 'Barra'}` : "Cuenta nueva (sin guardar)";
-function toggleMobileTicket(open) {
+ 
+function toggleMobileTicket(open) 
+{
   const el = document.getElementById("pos-ticket-drawer");
   if (open) el.classList.add("mobile-open"); else el.classList.remove("mobile-open");
 }
