@@ -53,13 +53,28 @@ function renderCuentasDia() {
   const filtro = document.getElementById("cuentas-filtro").value;
   const lista = state.orders.filter(o => o.fecha === f && (filtro === "TODAS" || o.status === filtro));
   document.getElementById("cuentas-dia-tbody").innerHTML = lista.length ? lista.map(o => {
-    const tot = calcOrderTotal(o), badge = o.status === "PAGADA" ? "tag-ok" : (o.status === "ABIERTA" ? "tag-warn" : "tag-bad");
+    const tot = typeof calcOrderGrandTotal === "function" ? calcOrderGrandTotal(o) : calcOrderTotal(o);
+    const pagado = calcOrderPaid(o);
+    const resta = Math.max(0, +(tot - pagado).toFixed(2));
+    const badge = o.status === "PAGADA" ? "tag-ok" : (o.status === "ABIERTA" ? "tag-warn" : "tag-bad");
+
+    let abonoHtml = `<span style="color:var(--muted); font-size:11px;">Sin abonos</span>`;
+    if (o.status === "PAGADA") {
+      abonoHtml = `<span class="tag tag-ok">Pagado: $${tot.toFixed(2)}</span>`;
+    } else if (pagado > 0.005) {
+      abonoHtml = `
+        <div style="font-size:11px; font-weight:800; color:var(--felt);">Abonó: $${pagado.toFixed(2)}</div>
+        <div style="font-size:11px; font-weight:800; color:var(--danger);">Resta: $${resta.toFixed(2)}</div>
+      `;
+    }
+
     return `<tr>
       <td><strong>#${o.id}</strong></td>
       <td>${o.mesa || 'Barra'}</td>
       <td>${o.cliente || '—'}</td>
       <td>${o.mesero || '—'}</td>
       <td class="text-right"><strong>$${tot.toFixed(2)}</strong></td>
+      <td class="text-right">${abonoHtml}</td>
       <td><span class="tag ${badge}">${o.status}</span></td>
       <td style="display:flex; gap:4px; flex-wrap:wrap;">
         ${o.status === "ABIERTA" ? `<button class="btn btn-sm btn-gold" onclick="cargarOrdenEnPOS(${o.id}); switchTab('pos');">Abrir</button>` : ''}
@@ -67,11 +82,10 @@ function renderCuentasDia() {
         ${o.status === "PAGADA" && currentUser.role === "ADMIN" ? `<button class="btn btn-sm btn-red" onclick="reabrirCuentaPagada(${o.id})">🔓 Reabrir</button>` : ''}
       </td>
     </tr>`;
-  }).join("") : `<tr><td colspan="7" style="text-align:center; color:var(--muted);">Sin cuentas en esta fecha.</td></tr>`;
+  }).join("") : `<tr><td colspan="8" style="text-align:center; color:var(--muted);">Sin cuentas en esta fecha.</td></tr>`;
 
   document.getElementById("reaperturas-historial").innerHTML = state.reaperturas.map(r => `<div style="padding:6px 0; border-bottom:1px solid var(--hairline); font-size:12px;"><strong>Cuenta #${r.orderId}</strong> · ${r.fecha} por <strong>${r.usuario}</strong> · <em>${r.motivo}</em></div>`).join("") || `<p style="color:var(--muted); font-size:12px;">Sin registros de auditoría.</p>`;
 }
-
 function reabrirCuentaPagada(oid) {
   const ord = state.orders.find(o => o.id === oid); if (!ord) return;
   pedirDatoModal({
