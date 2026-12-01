@@ -775,29 +775,16 @@ function renderCarritoPOS() {
       banner.textContent = "✓ CUADRADO: nada por cobrar";
     }
   }
+  const count = draftItems.reduce((a, it) => a + it.qty, 0);
+  if (document.getElementById("fab-count")) document.getElementById("fab-count").textContent = count;
+  if (document.getElementById("fab-total")) document.getElementById("fab-total").textContent = `$${total.toFixed(2)}`;
+  if (document.getElementById("pos-cuenta-titulo")) document.getElementById("pos-cuenta-titulo").textContent = ord ? `Cuenta #${ord.id} — ${ord.mesa || 'Barra'}` : "Cuenta nueva (sin guardar)";
   if (typeof actualizarContadorMisCuentas === "function") actualizarContadorMisCuentas();
 }
-  const total = draftItems.reduce((a, it) => a + it.qty * it.price, 0);
   const count = draftItems.reduce((a, it) => a + it.qty, 0);
-  document.getElementById("pos-total-usd").textContent = `$${total.toFixed(2)}`;
-  document.getElementById("pos-total-bcv").textContent = `Bs ${(total * state.tasaBCV).toFixed(2)} BCV`;
-  document.getElementById("pos-total-eur").textContent = `Bs ${(total * state.tasaEUR).toFixed(2)} EUR`;
-  document.getElementById("fab-count").textContent = count;
-  document.getElementById("fab-total").textContent = `$${total.toFixed(2)}`;
-
-  const estBox = document.getElementById("pos-estado-pago");
-  if (!currentOrderId) {
-    document.getElementById("pos-cuenta-titulo").textContent = "Cuenta nueva (sin guardar)";
-    estBox.textContent = "Cuenta sin guardar"; estBox.style.background = "var(--card-2)"; estBox.style.color = "var(--muted)";
-  } else {
-    const ord = state.orders.find(o => o.id === currentOrderId);
-    const falta = total - calcOrderPaid(ord);
-    document.getElementById("pos-cuenta-titulo").textContent = `Cuenta #${ord.id} — ${ord.mesa || 'Barra'}`;
-    if (falta > 0.01) { estBox.textContent = `⚠ FALTAN $${falta.toFixed(2)} (Bs ${(falta * state.tasaBCV).toFixed(2)})`; estBox.style.background = "var(--bad-bg)"; estBox.style.color = "var(--danger)"; }
-    else { estBox.textContent = `✓ CUADRADA`; estBox.style.background = "var(--ok-bg)"; estBox.style.color = "var(--felt)"; }
-  }
-}
-
+  if (document.getElementById("fab-count")) document.getElementById("fab-count").textContent = count;
+  if (document.getElementById("fab-total")) document.getElementById("fab-total").textContent = `$${total.toFixed(2)}`;
+  if (document.getElementById("pos-cuenta-titulo")) document.getElementById("pos-cuenta-titulo").textContent = ord ? `Cuenta #${ord.id} — ${ord.mesa || 'Barra'}` : "Cuenta nueva (sin guardar)";
 function toggleMobileTicket(open) {
   const el = document.getElementById("pos-ticket-drawer");
   if (open) el.classList.add("mobile-open"); else el.classList.remove("mobile-open");
