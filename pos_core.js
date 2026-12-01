@@ -703,17 +703,80 @@ function elegirAcomp(pid, name) {
   renderPOS();
 }
 
+function calcOrderTotal(o) {
+  return (o.items || []).reduce((acc, it) => acc + (it.qty * it.price), 0);
+}
+
+function calcOrderGrandTotal(o) {
+  const base = calcOrderTotal(o);
+  if (o.sinServicio10) return base;
+  const serv = o.servicioCobradoUsd !== undefined ? Number(o.servicioCobradoUsd) : +(base * 0.10).toFixed(2);
+  return +(base + serv).toFixed(2);
+}
+
+function calcOrderPaid(o) {
+  return (o.payments || []).reduce((acc, p) => {
+    if (p.cur === "BS") return acc + (p.amount / (p.tasa || state.tasaBCV || 1));
+    return acc + p.amount;
+  }, 0);
+}
+
 function renderCarritoPOS() {
   const box = document.getElementById("pos-carrito");
-  box.innerHTML = draftItems.length ? draftItems.map((it, idx) => `
-    <div class="ticket-row">
-      <div><strong>${it.qty}x</strong> ${it.name} <span style="font-size:10px; color:var(--muted);">(${it.price === 0 ? 'Incluido $0.00' : '$' + it.price.toFixed(2)})</span></div>
-      <div style="display:flex; align-items:center; gap:5px;">
-        <strong>$${(it.qty * it.price).toFixed(2)}</strong>
-        <button class="btn btn-sm btn-red" onclick="draftItems.splice(${idx},1); renderPOS();">✕</button>
-      </div>
-    </div>`).join("") : `<div style="padding:20px; text-align:center; color:var(--muted); font-size:12px;">Sin productos cargados</div>`;
+  const base = draftItems.reduce((a, it) => a + (it.qty * it.price), 0);
+  const ord = currentOrderId ? state.orders.find(o => o.id === currentOrderId) : null;
+  const sinServ = Boolean(ord?.sinServicio10);
+  const serv10 = sinServ ? 0 : +(base * 0.10).toFixed(2);
+  const total = +(base + serv10).toFixed(2);
 
+  if (!draftItems.length) {
+    box.innerHTML = `<div style="text-align:center; color:var(--muted); padding:24px 0; font-size:12px;">Sin productos cargados</div>`;
+  } else {
+    box.innerHTML = draftItems.map((it, idx) => `
+      <div class="cart-item">
+        <div><strong>${it.qty}x ${it.name}</strong> <span style="color:var(--muted); font-size:11px;">($${it.price.toFixed(2)})</span></div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <strong>$${(it.qty * it.price).toFixed(2)}</strong>
+          <button class="btn btn-sm btn-red" style="padding:2px 6px;" onclick="quitarItemBorrador(${idx})">✕</button>
+        </div>
+      </div>`).join("");
+  }
+
+  document.getElementById("pos-total-usd").textContent = `$${total.toFixed(2)}`;
+  const desgEl = document.getElementById("pos-total-desglose");
+  if (desgEl) {
+    desgEl.textContent = base > 0
+      ? (sinServ ? `Consumo: $${base.toFixed(2)} (Sin servicio 10%)` : `Consumo: $${base.toFixed(2)} + 10% Serv.: $${serv10.toFixed(2)}`)
+      : "";
+  }
+  document.getElementById("pos-total-bcv").textContent = `Bs ${(total * state.tasaBCV).toFixed(2)} BCV`;
+  document.getElementById("pos-total-eur").textContent = `Bs ${(total * state.tasaEUR).toFixed(2)} EUR`;
+
+  const banner = document.getElementById("pos-estado-pago");
+  if (!ord) {
+    banner.style.background = "var(--card-2)";
+    banner.style.color = "var(--muted)";
+    banner.textContent = "Cuenta sin guardar";
+  } else {
+    const pagado = calcOrderPaid(ord);
+    const diff = +(pagado - total).toFixed(2);
+    if (diff < -0.01) {
+      banner.style.background = "var(--bad-bg)";
+      banner.style.color = "var(--danger)";
+      const abonoTxt = pagado > 0.005 ? ` (Abonó $${pagado.toFixed(2)})` : "";
+      banner.textContent = `⚠️ FALTAN $${(-diff).toFixed(2)} (Bs ${(-diff * state.tasaBCV).toFixed(2)})${abonoTxt}`;
+    } else if (diff > 0.01) {
+      banner.style.background = "var(--warn-bg)";
+      banner.style.color = "var(--gold-hi)";
+      banner.textContent = `⚠️ SOBRAN $${diff.toFixed(2)} (Bs ${(diff * state.tasaBCV).toFixed(2)})`;
+    } else {
+      banner.style.background = "var(--ok-bg)";
+      banner.style.color = "var(--felt)";
+      banner.textContent = "✓ CUADRADO: nada por cobrar";
+    }
+  }
+  if (typeof actualizarContadorMisCuentas === "function") actualizarContadorMisCuentas();
+}
   const total = draftItems.reduce((a, it) => a + it.qty * it.price, 0);
   const count = draftItems.reduce((a, it) => a + it.qty, 0);
   document.getElementById("pos-total-usd").textContent = `$${total.toFixed(2)}`;
