@@ -608,10 +608,10 @@
       <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
         <button class="btn btn-gold" onclick="elegirCarpetaDrive()">📁 Elegir Carpeta Drive</button>
         <button class="btn btn-green" onclick="descargarRespaldoJSON()">💾 Guardar Respaldo Ahora</button>
-        <label class="btn btn-blue" style="cursor:pointer; margin:0;">
-          📂 Restaurar Respaldo (.json)
-          <input type="file" id="inp-restaurar-respaldo" accept=".json" style="display:none;" onchange="restaurarRespaldoJSON(event)">
-        </label>
+       <label class="btn btn-blue" style="cursor:pointer; margin:0;">
+  📂 Restaurar Respaldo (.json / .db)
+  <input type="file" id="inp-restaurar-respaldo" accept=".json,.db" style="display:none;" onchange="restaurarRespaldoJSON(event)">
+</label>
         <button class="btn btn-sm btn-red" id="btn-quitar-drive" style="display:none;" onclick="quitarCarpetaDrive()">✕ Desvincular</button>
       </div>
       <div id="ultimo-respaldo-lbl" style="font-size:11px; color:var(--muted); margin-top:8px;"></div>
