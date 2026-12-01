@@ -217,21 +217,22 @@
 
       <div class="ticket-list" id="pos-carrito"></div>
 
-      <div class="totals-box">
-        <div style="display:flex; justify-content:space-between; align-items:baseline;">
-          <div>
-            <div style="font-size:10px; font-weight:800; color:var(--muted);">TOTAL COMANDA</div>
-            <div class="total-big" id="pos-total-usd">$0.00</div>
-          </div>
-          <div style="text-align:right; font-size:12px; font-weight:700;">
-            <div id="pos-total-bcv">Bs 0.00 BCV</div>
-            <div id="pos-total-eur" style="color:var(--muted);">Bs 0.00 EUR</div>
-          </div>
-        </div>
-        <div id="pos-estado-pago" style="margin-top:5px; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; background:var(--card-2); color:var(--muted);">
-          Cuenta sin guardar
-        </div>
+   <div class="totals-box">
+    <div style="display:flex; justify-content:space-between; align-items:baseline;">
+      <div>
+        <div style="font-size:10px; font-weight:800; color:var(--muted);">TOTAL COMANDA</div>
+        <div class="total-big" id="pos-total-usd">$0.00</div>
+        <div id="pos-total-desglose" style="font-size:11px; color:var(--muted); font-weight:700;"></div>
       </div>
+      <div style="text-align:right; font-size:12px; font-weight:700;">
+        <div id="pos-total-bcv">Bs 0.00 BCV</div>
+        <div id="pos-total-eur" style="color:var(--muted);">Bs 0.00 EUR</div>
+      </div>
+    </div>
+    <div id="pos-estado-pago" style="margin-top:5px; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; background:var(--card-2); color:var(--muted);">
+      Cuenta sin guardar
+    </div>
+  </div>
 
       <button class="btn btn-gold no-mesero" id="btn-cobrar-pos" style="width:100%; padding:11px; font-size:15px; margin-bottom:6px;" onclick="iniciarCobroPOS()">
         💳 COBRAR CUENTA (F2)
