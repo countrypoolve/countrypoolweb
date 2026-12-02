@@ -320,12 +320,14 @@ function emitirFacturaConfirmar() {
 }
 
 function imprimirPrecuenta() {
-  const total = draftItems.reduce((a, it) => a + it.qty * it.price, 0);
-  if (!total) return mostrarAviso("Comanda vacía", "No hay consumo cargado para imprimir una pre-cuenta.", "Agrega productos o tiempos de billar primero.", "warn");
+  const consumo = draftItems.reduce((a, it) => a + it.qty * it.price, 0);
+  if (!consumo) return mostrarAviso("Comanda vacía", "No hay consumo cargado para imprimir una pre-cuenta.", "Agrega productos o tiempos de billar primero.", "warn");
+  const baseImp = +(consumo / 1.16).toFixed(2);
+  const iva16 = +(consumo - baseImp).toFixed(2);
   const ord = currentOrderId ? state.orders.find(o => o.id === currentOrderId) : null;
   const sinServ = Boolean(ord?.sinServicio10);
-  const serv = sinServ ? 0 : +(total * 0.10).toFixed(2);
-  const totalFinal = +(total + serv).toFixed(2);
+  const serv = sinServ ? 0 : +(consumo * 0.10).toFixed(2);
+  const totalFinal = +(consumo + serv).toFixed(2);
   const abonado = ord ? calcOrderPaid(ord) : 0;
   const saldoRestante = Math.max(0, +(totalFinal - abonado).toFixed(2));
 
@@ -339,7 +341,8 @@ function imprimirPrecuenta() {
     "--------------------------------",
     ...draftItems.map(i => `${i.qty}x ${i.name.slice(0,18).padEnd(18)} $${(i.qty*i.price).toFixed(2)}`),
     "--------------------------------",
-    `SUBTOTAL:             $${total.toFixed(2)}`,
+    `BASE IMPONIBLE:       $${baseImp.toFixed(2)}`,
+    `IVA (16%):            $${iva16.toFixed(2)}`,
     sinServ ? `SERVICIO 10%:         $0.00 (Exento)` : `SERVICIO 10%:         $${serv.toFixed(2)}`,
     `TOTAL USD:            $${totalFinal.toFixed(2)}`,
     `TOTAL BS (BCV):   Bs ${(totalFinal * state.tasaBCV).toFixed(2)}`
