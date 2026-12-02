@@ -756,16 +756,7 @@ function renderCarritoPOS() {
   document.getElementById("pos-total-bcv").textContent = `Bs ${(total * state.tasaBCV).toFixed(2)} BCV`;
   document.getElementById("pos-total-eur").textContent = `Bs ${(total * state.tasaEUR).toFixed(2)} EUR`;
 
-  document.getElementById("pos-total-usd").textContent = `$${total.toFixed(2)}`;
-  const desgEl = document.getElementById("pos-total-desglose");
-  if (desgEl) {
-    desgEl.textContent = base > 0
-      ? (sinServ ? `Consumo: $${base.toFixed(2)} (Sin servicio 10%)` : `Consumo: $${base.toFixed(2)} + 10% Serv.: $${serv10.toFixed(2)}`)
-      : "";
-  }
-  document.getElementById("pos-total-bcv").textContent = `Bs ${(total * state.tasaBCV).toFixed(2)} BCV`;
-  document.getElementById("pos-total-eur").textContent = `Bs ${(total * state.tasaEUR).toFixed(2)} EUR`;
-
+ 
   const banner = document.getElementById("pos-estado-pago");
   if (!ord) {
     banner.style.background = "var(--card-2)";
