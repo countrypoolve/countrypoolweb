@@ -723,11 +723,13 @@ function calcOrderPaid(o) {
 
 function renderCarritoPOS() {
   const box = document.getElementById("pos-carrito");
-  const base = draftItems.reduce((a, it) => a + (it.qty * it.price), 0);
+  const consumo = draftItems.reduce((a, it) => a + (it.qty * it.price), 0);
+  const baseImp = +(consumo / 1.16).toFixed(2);
+  const iva16 = +(consumo - baseImp).toFixed(2);
   const ord = currentOrderId ? state.orders.find(o => o.id === currentOrderId) : null;
   const sinServ = Boolean(ord?.sinServicio10);
-  const serv10 = sinServ ? 0 : +(base * 0.10).toFixed(2);
-  const total = +(base + serv10).toFixed(2);
+  const serv10 = sinServ ? 0 : +(consumo * 0.10).toFixed(2);
+  const total = +(consumo + serv10).toFixed(2);
 
   if (!draftItems.length) {
     box.innerHTML = `<div style="text-align:center; color:var(--muted); padding:24px 0; font-size:12px;">Sin productos cargados</div>`;
@@ -741,6 +743,18 @@ function renderCarritoPOS() {
         </div>
       </div>`).join("");
   }
+
+  document.getElementById("pos-total-usd").textContent = `$${total.toFixed(2)}`;
+  const desgEl = document.getElementById("pos-total-desglose");
+  if (desgEl) {
+    desgEl.textContent = consumo > 0
+      ? (sinServ
+          ? `Base: $${baseImp.toFixed(2)} + IVA 16%: $${iva16.toFixed(2)} (Sin serv. 10%)`
+          : `Base: $${baseImp.toFixed(2)} + IVA 16%: $${iva16.toFixed(2)} + Serv. 10%: $${serv10.toFixed(2)}`)
+      : "";
+  }
+  document.getElementById("pos-total-bcv").textContent = `Bs ${(total * state.tasaBCV).toFixed(2)} BCV`;
+  document.getElementById("pos-total-eur").textContent = `Bs ${(total * state.tasaEUR).toFixed(2)} EUR`;
 
   document.getElementById("pos-total-usd").textContent = `$${total.toFixed(2)}`;
   const desgEl = document.getElementById("pos-total-desglose");
