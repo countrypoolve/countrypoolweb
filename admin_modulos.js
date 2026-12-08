@@ -1018,35 +1018,191 @@ async function descargarRespaldoJSON(silencioso = false) {
   }
 }
 
-function restaurarRespaldoJSON(event) {
+async function restaurarRespaldoJSON(event) {
   const file = event.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    try {
-      const parsed = JSON.parse(e.target.result);
-      const nuevoState = parsed.state || parsed;
-      if (!nuevoState.products || !nuevoState.orders) {
-        return mostrarAviso("Archivo de respaldo inválido", "El archivo seleccionado no corresponde a una copia válida de Country Pool.", "Selecciona un archivo 'Respaldo_CountryPool_...json' generado por este sistema.", "err");
-      }
-      confirmarAccionModal({
-        titulo: "📂 Restaurar copia de seguridad",
-        descripcion: `¿Restaurar el respaldo del día ${nuevoState.fecha || ''}? Esto reemplazará los datos actuales del navegador.`,
-        textoBoton: "Sí, restaurar respaldo",
-        claseBoton: "btn-blue",
-        onConfirmar: () => {
-          state = nuevoState;
-          state.products = normalizarReglasProductos(state.products);
-          saveState();
-          mostrarAviso("Respaldo restaurado", "Todos los datos se recuperaron correctamente.", "La página se recargará ahora para aplicar los cambios.", "ok");
-          setTimeout(() => location.reload(), 1200);
-        }
-      });
-    } catch {
-      mostrarAviso("Error al leer el archivo", "El archivo .json está dañado o tiene un formato incorrecto.", "Verifica que sea un archivo de respaldo sin modificar.", "err");
+  event.target.value = "";
+
+  const aplicarRestauracion = (nuevoState, etiquetaFecha = "") => {
+    if (!nuevoState || (!nuevoState.products && !nuevoState.orders)) {
+      return mostrarAviso(
+        "Archivo de respaldo inválido",
+        "El archivo seleccionado no contiene tablas de productos u órdenes reconocibles.",
+        "Verifica que sea un respaldo generado por Country Pool.",
+        "err"
+      );
     }
+    confirmarAccionModal({
+      titulo: "📂 Restaurar copia de seguridad",
+      descripcion: `¿Restaurar el respaldo ${etiquetaFecha ? `del día ${etiquetaFecha}` : `(${file.name})`}? Esto reemplazará los datos actuales del navegador.`,
+      textoBoton: "Sí, restaurar respaldo",
+      claseBoton: "btn-blue",
+      onConfirmar: () => {
+        state = Object.assign(JSON.parse(JSON.stringify(state)), nuevoState);
+        if (typeof normalizarReglasProductos === "function" && Array.isArray(state.products)) {
+          state.products = normalizarReglasProductos(state.products);
+        }
+        saveState();
+        mostrarAviso(
+          "Respaldo restaurado",
+          "Todos los datos se recuperaron correctamente.",
+          "La página se recargará ahora para aplicar los cambios.",
+          "ok"
+        );
+        setTimeout(() => location.reload(), 1200);
+      }
+    });
   };
-  reader.readAsText(file, "UTF-8");
+
+  try {
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const header = new TextDecoder("utf-8").decode(bytes.slice(0, 15));
+
+    // 1. Si es SQLite (.db)
+    if (header.startsWith("SQLite format 3")) {
+      if (typeof initSqlJs === "undefined") {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js";
+          s.onload = resolve;
+          s.onerror = () => reject(new Error("No se pudo cargar el motor SQLite."));
+          document.head.appendChild(s);
+        });
+      }
+
+      const SQL = await initSqlJs({
+        locateFile: f => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${f}`
+      });
+      const db = new SQL.Database(bytes);
+
+      const resTablas = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+      if (!resTablas.length || !resTablas[0].values.length) {
+        return mostrarAviso("Base de datos vacía", "El archivo .db no contiene tablas con datos.", "Verifica el archivo de respaldo.", "err");
+      }
+
+      const tablas = {};
+      for (const [nombreTabla] of resTablas[0].values) {
+        const q = db.exec(`SELECT * FROM "${nombreTabla}"`);
+        if (q.length) {
+          const cols = q[0].columns;
+          tablas[nombreTabla.toLowerCase()] = q[0].values.map(row => {
+            const obj = {};
+            cols.forEach((c, idx) => { obj[c] = row[idx]; });
+            return obj;
+          });
+        } else {
+          tablas[nombreTabla.toLowerCase()] = [];
+        }
+      }
+
+      // Caso A: El SQLite guarda el estado completo como JSON dentro de una celda
+      for (const rows of Object.values(tablas)) {
+        for (const r of rows) {
+          for (const val of Object.values(r)) {
+            if (typeof val === "string" && val.trim().startsWith("{")) {
+              try {
+                const posible = JSON.parse(val);
+                const st = posible.state || posible;
+                if (st && (st.products || st.orders)) {
+                  return aplicarRestauracion(st, st.fecha || "");
+                }
+              } catch {}
+            }
+          }
+        }
+      }
+
+      // Caso B: El SQLite tiene tablas relacionales separadas
+      const nuevoState = JSON.parse(JSON.stringify(state));
+      const tProd = tablas.products || tablas.productos || tablas.inventario;
+      const tOrd = tablas.orders || tablas.ordenes || tablas.cuentas || tablas.ventas;
+      const tItems = tablas.order_items || tablas.items || tablas.detalle_ordenes || tablas.detalles;
+      const tCli = tablas.clients || tablas.clientes;
+      const tUsr = tablas.users || tablas.usuarios;
+      const tGas = tablas.expenses || tablas.gastos;
+
+      if (tProd) {
+        nuevoState.products = tProd.map((p, i) => ({
+          id: p.id ?? (i + 1),
+          name: p.name ?? p.nombre ?? p.producto ?? "Producto",
+          price: Number(p.price ?? p.precio ?? p.precio_usd ?? 0),
+          cost: Number(p.cost ?? p.costo ?? 0),
+          stock: Number(p.stock ?? p.existencia ?? p.cantidad ?? 0),
+          category: p.category ?? p.categoria ?? "General",
+          ...p
+        }));
+      }
+
+      if (tOrd) {
+        nuevoState.orders = tOrd.map((o, i) => {
+          const oid = o.id ?? (i + 1);
+          let items = [];
+          if (typeof o.items === "string") {
+            try { items = JSON.parse(o.items); } catch {}
+          } else if (Array.isArray(o.items)) {
+            items = o.items;
+          } else if (tItems) {
+            items = tItems
+              .filter(it => (it.order_id ?? it.orden_id ?? it.venta_id) === oid)
+              .map(it => ({
+                id: it.product_id ?? it.producto_id ?? it.id,
+                name: it.name ?? it.nombre ?? "Item",
+                qty: Number(it.qty ?? it.cantidad ?? 1),
+                price: Number(it.price ?? it.precio ?? 0)
+              }));
+          }
+
+          let payments = [];
+          if (typeof o.payments === "string") {
+            try { payments = JSON.parse(o.payments); } catch {}
+          }
+
+          return {
+            ...o,
+            id: oid,
+            fecha: o.fecha ?? o.date ?? nuevoState.fecha,
+            mesa: o.mesa ?? o.table ?? "Barra",
+            cliente: o.cliente ?? o.client ?? "",
+            mesero: o.mesero ?? o.waiter ?? "",
+            status: o.status ?? o.estado ?? "PAGADA",
+            items,
+            payments
+          };
+        });
+      }
+
+      if (tCli) nuevoState.clients = tCli;
+      if (tUsr) nuevoState.users = tUsr;
+      if (tGas) nuevoState.expenses = tGas;
+
+      if (!tProd && !tOrd) {
+        return mostrarAviso(
+          "Estructura .db no reconocida",
+          `Tablas encontradas: ${Object.keys(tablas).join(", ")}.`,
+          "Envía captura de este aviso para mapear tus tablas exactas.",
+          "warn"
+        );
+      }
+
+      return aplicarRestauracion(nuevoState, nuevoState.fecha || "");
+    }
+
+    // 2. Si es JSON estándar
+    const text = new TextDecoder("utf-8").decode(bytes);
+    const parsed = JSON.parse(text);
+    const nuevoState = parsed.state || parsed;
+    return aplicarRestauracion(nuevoState, nuevoState.fecha || "");
+
+  } catch (err) {
+    console.error("Error restaurando respaldo:", err);
+    mostrarAviso(
+      "Error al leer el archivo",
+      "El archivo está dañado o tiene un formato incompatible.",
+      "Verifica que sea un respaldo válido (.json o .db).",
+      "err"
+    );
+  }
 }
 
 function renderCierre() {
