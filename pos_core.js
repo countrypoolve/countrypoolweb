@@ -496,9 +496,42 @@ function precuentaMesaBillar(mesa) {
   const info = getBillarInfo(mesa);
   const abierta = state.orders.find(o => o.status === "ABIERTA" && o.mesa === mesa && !o.esCredito);
   const items = abierta ? [...abierta.items] : [];
-  if (info.monto > 0 && !items.some(i => i.pid === 999)) items.push({ pid: 999, name: `Tiempo ${mesa}`, qty: 1, price: info.monto });
-  const total = items.reduce((a, i) => a + i.qty * i.price, 0);
-  document.getElementById("ticket-contenido").textContent = ["       COUNTRY POOL", `    PRE-CUENTA · ${mesa}`, "--------------------------------", ...items.map(i => `${i.qty}x ${i.name.slice(0,18).padEnd(18)} $${(i.qty*i.price).toFixed(2)}`), "--------------------------------", `TOTAL USD:             $${total.toFixed(2)}`, `TOTAL BS (BCV):    Bs ${(total * state.tasaBCV).toFixed(2)}`].join("\n");
+  if (info.monto > 0 && !items.some(i => i.pid === 999)) {
+    items.push({ pid: 999, name: `Control de tiempo - ${mesa}`, qty: 1, price: info.monto });
+  }
+  if (typeof construirTextoTicketOpcionE === "function") {
+    const moneda = localStorage.getItem("cp_precuenta_moneda") || "AMBOS";
+    mostrarTicketEnModal(construirTextoTicketOpcionE({
+      items,
+      mesa,
+      cliente: abierta?.cliente || info.cliente || "General",
+      mesero: abierta?.mesero || currentUser?.nombre || "",
+      orderId: abierta?.id || null,
+      sinServicio10: Boolean(abierta?.sinServicio10),
+      pagadoUsd: abierta ? calcOrderPaid(abierta) : 0,
+      esPrecuenta: true,
+      moneda
+    }), true);
+    return;
+  }
+  const consumo = items.reduce((a, i) => a + i.qty * i.price, 0);
+  const baseImp = +(consumo / 1.16).toFixed(2);
+  const iva16 = +(consumo - baseImp).toFixed(2);
+  const sinServ = Boolean(abierta?.sinServicio10);
+  const serv = sinServ ? 0 : +(baseImp * 0.10).toFixed(2);
+  const totalFinal = +(consumo + serv).toFixed(2);
+  document.getElementById("ticket-contenido").textContent = [
+    "       COUNTRY POOL",
+    `    PRE-CUENTA · ${mesa}`,
+    "--------------------------------",
+    ...items.map(i => `${i.qty}x ${i.name.slice(0,18).padEnd(18)} $${(i.qty*i.price).toFixed(2)}`),
+    "--------------------------------",
+    `BASE IMPONIBLE:       $${baseImp.toFixed(2)}`,
+    `IVA (16%):            $${iva16.toFixed(2)}`,
+    sinServ ? `SERVICIO 10%:         $0.00 (Exento)` : `SERVICIO 10%:         $${serv.toFixed(2)}`,
+    `TOTAL USD:            $${totalFinal.toFixed(2)}`,
+    `TOTAL BS (BCV):   Bs ${(totalFinal * state.tasaBCV).toFixed(2)}`
+  ].join("\n");
   openModal("modal-ticket");
 }
 function reiniciarBillar(mesa) {
@@ -546,7 +579,6 @@ function toggleOcultarAgotados(checked) {
 
 function esProductoAgotado(p) {
   if (p.noStock || p.esReceta) return false;
-  // Si es combo/tobo mixto (ej. 5 Polar Negra + 5 Polar Light), revisa cada componente
   if (p.comboItems && p.comboItems.length) {
     return p.comboItems.some(c => {
       const comp = state.products.find(x => x.id === c.pid);
@@ -610,7 +642,7 @@ function renderCatalogo() {
       { titulo: "LATA", items: list.filter(p => p.name.includes("LATA") && !p.name.startsWith("TOBO")) }
     ];
     area.innerHTML = grupos.filter(g => g.items.length).map(g => `<div class="sub-header-lbl">${g.titulo}</div><div class="prod-grid">${g.items.map(renderBtnProducto).join("")}</div>`).join("");
- } else if (activeCat === "SERVICIOS DE WHISKY Y RON") {
+  } else if (activeCat === "SERVICIOS DE WHISKY Y RON") {
     const esTrago = (p) => p.name.startsWith("TRAGO");
     const esDescorche = (p) => p.name.includes("DESCORCHE") || p.name.includes("ESPUMANTE");
     const esRon = (p) => !esTrago(p) && !esDescorche(p) && (
@@ -627,7 +659,8 @@ function renderCatalogo() {
       { titulo: "🍸 TRAGOS", items: list.filter(esTrago) },
       { titulo: "🥂 ESPUMANTES, DESCORCHES Y OTROS", items: list.filter(esDescorche) }
     ];
-    area.innerHTML = grupos.filter(g => g.items.length).map(g => `<div class="sub-header-lbl">${g.titulo}</div><div class="prod-grid">${g.items.map(renderBtnProducto).join("")}</div>`).join("");  } else {
+    area.innerHTML = grupos.filter(g => g.items.length).map(g => `<div class="sub-header-lbl">${g.titulo}</div><div class="prod-grid">${g.items.map(renderBtnProducto).join("")}</div>`).join("");
+  } else {
     area.innerHTML = `<div class="prod-grid">${list.map(renderBtnProducto).join("")}</div>`;
   }
 }
@@ -708,16 +741,18 @@ function calcOrderTotal(o) {
 }
 
 function calcOrderGrandTotal(o) {
-  const base = calcOrderTotal(o);
-  if (o.sinServicio10) return base;
-  const serv = o.servicioCobradoUsd !== undefined ? Number(o.servicioCobradoUsd) : +(base * 0.10).toFixed(2);
-  return +(base + serv).toFixed(2);
+  const consumo = calcOrderTotal(o);
+  if (o.sinServicio10 || o.servicioPct === 0) return consumo;
+  const baseImp = +(consumo / 1.16).toFixed(2);
+  const serv = o.servicioCobradoUsd !== undefined ? Number(o.servicioCobradoUsd) : +(baseImp * 0.10).toFixed(2);
+  return +(consumo + serv).toFixed(2);
 }
 
 function calcOrderPaid(o) {
   return (o.payments || []).reduce((acc, p) => {
-    if (p.cur === "BS") return acc + (p.amount / (p.tasa || state.tasaBCV || 1));
-    return acc + p.amount;
+    const tasaUsar = p.tasaPropia || p.tasa || state.tasaBCV || 1;
+    if (p.cur === "BS") return acc + ((p.amount / tasaUsar) - (p.comisionUsd || 0));
+    return acc + (p.amount - (p.comisionUsd || 0));
   }, 0);
 }
 
@@ -727,8 +762,8 @@ function renderCarritoPOS() {
   const baseImp = +(consumo / 1.16).toFixed(2);
   const iva16 = +(consumo - baseImp).toFixed(2);
   const ord = currentOrderId ? state.orders.find(o => o.id === currentOrderId) : null;
-  const sinServ = Boolean(ord?.sinServicio10);
-  const serv10 = sinServ ? 0 : +(consumo * 0.10).toFixed(2);
+  const sinServ = Boolean(ord?.sinServicio10 || ord?.servicioPct === 0);
+  const serv10 = sinServ ? 0 : +(baseImp * 0.10).toFixed(2);
   const total = +(consumo + serv10).toFixed(2);
 
   if (!draftItems.length) {
@@ -750,13 +785,12 @@ function renderCarritoPOS() {
     desgEl.textContent = consumo > 0
       ? (sinServ
           ? `Base: $${baseImp.toFixed(2)} + IVA 16%: $${iva16.toFixed(2)} (Sin serv. 10%)`
-          : `Base: $${baseImp.toFixed(2)} + IVA 16%: $${iva16.toFixed(2)} + Serv. 10%: $${serv10.toFixed(2)}`)
+          : `Base: $${baseImp.toFixed(2)} + IVA 16%: $${iva16.toFixed(2)} + Serv. 10% s/base: $${serv10.toFixed(2)}`)
       : "";
   }
   document.getElementById("pos-total-bcv").textContent = `Bs ${(total * state.tasaBCV).toFixed(2)} BCV`;
   document.getElementById("pos-total-eur").textContent = `Bs ${(total * state.tasaEUR).toFixed(2)} EUR`;
 
- 
   const banner = document.getElementById("pos-estado-pago");
   if (!ord) {
     banner.style.background = "var(--card-2)";
@@ -786,9 +820,8 @@ function renderCarritoPOS() {
   if (document.getElementById("pos-cuenta-titulo")) document.getElementById("pos-cuenta-titulo").textContent = ord ? `Cuenta #${ord.id} — ${ord.mesa || 'Barra'}` : "Cuenta nueva (sin guardar)";
   if (typeof actualizarContadorMisCuentas === "function") actualizarContadorMisCuentas();
 }
- 
-function toggleMobileTicket(open) 
-{
+
+function toggleMobileTicket(open) {
   const el = document.getElementById("pos-ticket-drawer");
   if (open) el.classList.add("mobile-open"); else el.classList.remove("mobile-open");
 }
@@ -797,7 +830,6 @@ function descontarInventario(items, factor = -1, motivo = "VENTA", orderId = nul
   items.forEach(it => {
     const p = state.products.find(x => x.id === it.pid); if (!p || p.noStock) return;
 
-    // 1. Tobos Mixtos / Combos de múltiples productos (ej. 5 Polar Negra + 5 Polar Light)
     if (p.comboItems && p.comboItems.length) {
       p.comboItems.forEach(comp => {
         const target = state.products.find(x => x.id === comp.pid);
@@ -814,7 +846,6 @@ function descontarInventario(items, factor = -1, motivo = "VENTA", orderId = nul
       return;
     }
 
-    // 2. Platos compuestos con receta de cocina
     if (p.esReceta && RECETAS_COCINA[p.id]) {
       RECETAS_COCINA[p.id].forEach(ing => {
         const insumo = state.products.find(x => x.id === ing.pid);
@@ -827,7 +858,6 @@ function descontarInventario(items, factor = -1, motivo = "VENTA", orderId = nul
       return;
     }
 
-    // 3. Producto simple o Tobo de un solo sabor (baseId * mult)
     const target = p.baseId ? state.products.find(x => x.id === p.baseId) : p;
     if (target) {
       const delta = factor * it.qty * (p.mult || 1);
