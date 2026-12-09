@@ -1034,7 +1034,7 @@ async function restaurarRespaldoJSON(event) {
     }
     confirmarAccionModal({
       titulo: "📂 Restaurar copia de seguridad",
-      descripcion: `¿Restaurar el respaldo ${etiquetaFecha ? `del día ${etiquetaFecha}` : `(${file.name})`}? Esto reemplazará los datos actuales del navegador.`,
+      descripcion: `¿Restaurar el respaldo ${etiquetaFecha ? `del día ${etiquetaFecha}` : `(${file.name})`} (${(nuevoState.products || []).length} productos, ${(nuevoState.orders || []).length} cuentas)? Esto reemplazará los datos actuales del navegador.`,
       textoBoton: "Sí, restaurar respaldo",
       claseBoton: "btn-blue",
       onConfirmar: () => {
@@ -1059,7 +1059,7 @@ async function restaurarRespaldoJSON(event) {
     const bytes = new Uint8Array(buffer);
     const header = new TextDecoder("utf-8").decode(bytes.slice(0, 15));
 
-    // 1. Si es SQLite (.db)
+    // 1. Base de datos SQLite (.db de escritorio v17h)
     if (header.startsWith("SQLite format 3")) {
       if (typeof initSqlJs === "undefined") {
         await new Promise((resolve, reject) => {
@@ -1076,119 +1076,185 @@ async function restaurarRespaldoJSON(event) {
       });
       const db = new SQL.Database(bytes);
 
-      const resTablas = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
-      if (!resTablas.length || !resTablas[0].values.length) {
-        return mostrarAviso("Base de datos vacía", "El archivo .db no contiene tablas con datos.", "Verifica el archivo de respaldo.", "err");
-      }
-
-      const tablas = {};
-      for (const [nombreTabla] of resTablas[0].values) {
-        const q = db.exec(`SELECT * FROM "${nombreTabla}"`);
-        if (q.length) {
+      const leerTabla = (nombre) => {
+        try {
+          const q = db.exec(`SELECT * FROM "${nombre}"`);
+          if (!q.length) return [];
           const cols = q[0].columns;
-          tablas[nombreTabla.toLowerCase()] = q[0].values.map(row => {
+          return q[0].values.map(row => {
             const obj = {};
             cols.forEach((c, idx) => { obj[c] = row[idx]; });
             return obj;
           });
-        } else {
-          tablas[nombreTabla.toLowerCase()] = [];
+        } catch {
+          return [];
         }
-      }
+      };
 
-      // Caso A: El SQLite guarda el estado completo como JSON dentro de una celda
-      for (const rows of Object.values(tablas)) {
-        for (const r of rows) {
-          for (const val of Object.values(r)) {
-            if (typeof val === "string" && val.trim().startsWith("{")) {
-              try {
-                const posible = JSON.parse(val);
-                const st = posible.state || posible;
-                if (st && (st.products || st.orders)) {
-                  return aplicarRestauracion(st, st.fecha || "");
-                }
-              } catch {}
-            }
-          }
-        }
-      }
+      const tDays = leerTabla("days");
+      const tProducts = leerTabla("products");
+      const tOrders = leerTabla("orders");
+      const tOrderItems = leerTabla("order_items");
+      const tPayments = leerTabla("payments");
+      const tUsers = leerTabla("users");
+      const tSettings = leerTabla("settings");
+      const tExpenses = leerTabla("gastos").length ? leerTabla("gastos") : leerTabla("expenses");
 
-      // Caso B: El SQLite tiene tablas relacionales separadas
-      const nuevoState = JSON.parse(JSON.stringify(state));
-      const tProd = tablas.products || tablas.productos || tablas.inventario;
-      const tOrd = tablas.orders || tablas.ordenes || tablas.cuentas || tablas.ventas;
-      const tItems = tablas.order_items || tablas.items || tablas.detalle_ordenes || tablas.detalles;
-      const tCli = tablas.clients || tablas.clientes;
-      const tUsr = tablas.users || tablas.usuarios;
-      const tGas = tablas.expenses || tablas.gastos;
-
-      if (tProd) {
-        nuevoState.products = tProd.map((p, i) => ({
-          id: p.id ?? (i + 1),
-          name: p.name ?? p.nombre ?? p.producto ?? "Producto",
-          price: Number(p.price ?? p.precio ?? p.precio_usd ?? 0),
-          cost: Number(p.cost ?? p.costo ?? 0),
-          stock: Number(p.stock ?? p.existencia ?? p.cantidad ?? 0),
-          category: p.category ?? p.categoria ?? "General",
-          ...p
-        }));
-      }
-
-      if (tOrd) {
-        nuevoState.orders = tOrd.map((o, i) => {
-          const oid = o.id ?? (i + 1);
-          let items = [];
-          if (typeof o.items === "string") {
-            try { items = JSON.parse(o.items); } catch {}
-          } else if (Array.isArray(o.items)) {
-            items = o.items;
-          } else if (tItems) {
-            items = tItems
-              .filter(it => (it.order_id ?? it.orden_id ?? it.venta_id) === oid)
-              .map(it => ({
-                id: it.product_id ?? it.producto_id ?? it.id,
-                name: it.name ?? it.nombre ?? "Item",
-                qty: Number(it.qty ?? it.cantidad ?? 1),
-                price: Number(it.price ?? it.precio ?? 0)
-              }));
-          }
-
-          let payments = [];
-          if (typeof o.payments === "string") {
-            try { payments = JSON.parse(o.payments); } catch {}
-          }
-
-          return {
-            ...o,
-            id: oid,
-            fecha: o.fecha ?? o.date ?? nuevoState.fecha,
-            mesa: o.mesa ?? o.table ?? "Barra",
-            cliente: o.cliente ?? o.client ?? "",
-            mesero: o.mesero ?? o.waiter ?? "",
-            status: o.status ?? o.estado ?? "PAGADA",
-            items,
-            payments
-          };
-        });
-      }
-
-      if (tCli) nuevoState.clients = tCli;
-      if (tUsr) nuevoState.users = tUsr;
-      if (tGas) nuevoState.expenses = tGas;
-
-      if (!tProd && !tOrd) {
+      if (!tProducts.length && !tOrders.length) {
+        const resT = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+        const nombres = resT.length ? resT[0].values.map(r => r[0]).join(", ") : "ninguna";
         return mostrarAviso(
           "Estructura .db no reconocida",
-          `Tablas encontradas: ${Object.keys(tablas).join(", ")}.`,
-          "Envía captura de este aviso para mapear tus tablas exactas.",
+          `Tablas encontradas: ${nombres}.`,
+          "Envía captura de este aviso para revisar los nombres exactos.",
           "warn"
         );
       }
 
+      const nuevoState = JSON.parse(JSON.stringify(state));
+
+      // Mapear días (fecha y tasas BCV / EUR)
+      const daysById = {};
+      tDays.forEach(d => { daysById[d.id] = d; });
+      if (tDays.length) {
+        const ultimoDia = [...tDays].sort((a, b) => String(a.the_date || "").localeCompare(String(b.the_date || ""))).pop();
+        if (ultimoDia?.the_date) nuevoState.fecha = ultimoDia.the_date;
+        if (Number(ultimoDia?.exchange_rate) > 0) nuevoState.tasaBCV = Number(ultimoDia.exchange_rate);
+        if (Number(ultimoDia?.exchange_rate_eur) > 0) nuevoState.tasaEUR = Number(ultimoDia.exchange_rate_eur);
+      }
+
+      // Mapear productos (incluyendo lookup de inactivos para historial de ventas)
+      const prodLookup = {};
+      tProducts.forEach(p => { prodLookup[p.id] = p; });
+      if (tProducts.length) {
+        nuevoState.products = tProducts
+          .filter(p => p.active === undefined || p.active === null || Number(p.active) !== 0)
+          .map(p => ({
+            id: p.id,
+            category: p.category || "GENERAL",
+            name: p.name || "Producto",
+            price: Number(p.price || 0),
+            cost: Number(p.cost || 0),
+            stockBarra: p.stock !== null && p.stock !== undefined ? Number(p.stock) : 0,
+            stockAlmacen: Number(p.stock_almacen || 0),
+            mult: Number(p.multiplier || p.mult || 1),
+            baseId: p.base_product_id || p.base_id || null,
+            noStock: p.stock === null || p.stock === undefined
+          }));
+      }
+
+      // Agrupar renglones de órdenes
+      const itemsByOrder = {};
+      tOrderItems.forEach(it => {
+        const oid = it.order_id;
+        if (!itemsByOrder[oid]) itemsByOrder[oid] = [];
+        const prod = prodLookup[it.product_id];
+        itemsByOrder[oid].push({
+          pid: it.product_id,
+          name: it.product_name || prod?.name || `Producto #${it.product_id}`,
+          qty: Number(it.quantity ?? it.qty ?? 1),
+          price: Number(it.unit_price ?? it.price ?? 0)
+        });
+      });
+
+      // Agrupar pagos y detectar moneda
+      const labelsPago = {
+        EFECTIVO_USD: "Efectivo ($)",
+        ZELLE: "Zelle ($)",
+        EFECTIVO_BS: "Efectivo (Bs)",
+        PAGO_MOVIL: "Pago Móvil (Bs)",
+        PUNTO: "Punto de Venta (Bs)",
+        TRANSFERENCIA: "Transferencia (Bs)",
+        TDC_BS: "Tarjeta Crédito (Bs)"
+      };
+      const metodosBs = new Set(["EFECTIVO_BS", "PAGO_MOVIL", "PUNTO", "TRANSFERENCIA", "TDC_BS"]);
+      const paymentsByOrder = {};
+      tPayments.forEach(p => {
+        const oid = p.order_id;
+        if (!paymentsByOrder[oid]) paymentsByOrder[oid] = [];
+        const m = String(p.method || "").toUpperCase();
+        const esBs = metodosBs.has(m) || m.includes("BS") || m.includes("MOVIL") || m.includes("PUNTO");
+        paymentsByOrder[oid].push({
+          method: p.method || "EFECTIVO_USD",
+          label: labelsPago[p.method] || p.method || "Pago",
+          cur: esBs ? "BS" : "USD",
+          amount: Number(p.amount || 0),
+          tasa: Number(p.tasa || 0)
+        });
+      });
+
+      // Mapear órdenes
+      if (tOrders.length) {
+        nuevoState.orders = tOrders.map(o => {
+          const d = daysById[o.day_id];
+          const fechaOrd = d?.the_date || o.fecha || nuevoState.fecha;
+          const tasaDia = Number(d?.exchange_rate || nuevoState.tasaBCV || 1);
+          const pagos = (paymentsByOrder[o.id] || []).map(pg => ({
+            ...pg,
+            tasa: pg.tasa > 0 ? pg.tasa : tasaDia
+          }));
+          return {
+            id: o.id,
+            fecha: fechaOrd,
+            cliente: o.cliente || "",
+            mesa: (o.mesa || "Barra").trim(),
+            mesero: o.mesero || "",
+            status: o.status || "PAGADA",
+            esCredito: Boolean(o.es_credito),
+            responsable: o.responsable_credito || "",
+            servicioPct: 10,
+            items: itemsByOrder[o.id] || [],
+            payments: pagos
+          };
+        });
+      }
+
+      // Mapear usuarios activos
+      const usuariosActivos = tUsers.filter(u => u.active === undefined || Number(u.active) !== 0);
+      if (usuariosActivos.length) {
+        nuevoState.users = usuariosActivos.map(u => ({
+          id: u.id,
+          nombre: u.nombre || "Usuario",
+          pin: String(u.pin || ""),
+          role: u.role || "MESERO"
+        }));
+      }
+
+      // Mapear tarifa y estado de mesas de billar desde settings
+      if (tSettings.length) {
+        const cfg = {};
+        tSettings.forEach(s => { cfg[s.key] = s.value; });
+        if (cfg.billar_tarifa_hora) nuevoState.tarifaBillar = Number(cfg.billar_tarifa_hora) || nuevoState.tarifaBillar;
+        nuevoState.billar = nuevoState.billar || {};
+        ["BILLAR 1", "BILLAR 2", "BILLAR 3", "BILLAR 4"].forEach(m => {
+          const raw = cfg[`billar_estado_${m}`];
+          if (raw) {
+            try {
+              const est = JSON.parse(raw);
+              if (est && est.estado && est.estado !== "Disponible") {
+                nuevoState.billar[m] = {
+                  estado: est.estado,
+                  modo: est.modo || "bloque",
+                  minutos: Number(est.minutos || 60),
+                  acumuladoSeg: Number(est.acumulado_seg || 0),
+                  inicio: est.inicio ? Date.parse(est.inicio) : null,
+                  cliente: est.cliente || "",
+                  selMin: est.modo === "abierto" ? 0 : (Number(est.minutos) || 60),
+                  promoCubiertos: Number(est.promo_minutos_cubiertos || 0),
+                  ultimoCobrado: Number(est.ultimo_monto || 0)
+                };
+              }
+            } catch {}
+          }
+        });
+      }
+
+      if (tExpenses.length) nuevoState.expenses = tExpenses;
+
       return aplicarRestauracion(nuevoState, nuevoState.fecha || "");
     }
 
-    // 2. Si es JSON estándar
+    // 2. Respaldo JSON estándar de la versión web
     const text = new TextDecoder("utf-8").decode(bytes);
     const parsed = JSON.parse(text);
     const nuevoState = parsed.state || parsed;
@@ -1198,13 +1264,12 @@ async function restaurarRespaldoJSON(event) {
     console.error("Error restaurando respaldo:", err);
     mostrarAviso(
       "Error al leer el archivo",
-      "El archivo está dañado o tiene un formato incompatible.",
+      `No se pudo procesar el respaldo: ${err.message || "formato incompatible"}.`,
       "Verifica que sea un respaldo válido (.json o .db).",
       "err"
     );
   }
 }
-
 function renderCierre() {
   const hoy = state.fecha, pagadas = state.orders.filter(o => o.fecha === hoy && o.status === "PAGADA");
   const ventas = pagadas.reduce((a, o) => a + calcOrderTotal(o), 0), servicios10 = pagadas.reduce((a, o) => a + (o.servicioCobradoUsd || 0), 0);
